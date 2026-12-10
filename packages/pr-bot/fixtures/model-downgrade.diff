@@ -1,0 +1,11 @@
+diff --git a/src/review.ts b/src/review.ts
+index 7777777..8888888 100644
+--- a/src/review.ts
++++ b/src/review.ts
+@@ -10,7 +10,7 @@ export async function reviewEssay(essay: Essay) {
+   const outline = await anthropic.messages.create({
+-    model: 'claude-sonnet-4-5',
++    model: 'claude-haiku-4-5',
+     max_tokens: 2000,
+     messages: [{ role: 'user', content: essay.text }],
+   });

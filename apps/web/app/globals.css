@@ -1,0 +1,68 @@
+/* 글꼴: Pretendard(OFL)를 npm 패키지에서 번들 — 외부 CDN 없이 필요한 글자 조각만. font-display: optional(scripts/gen-font-css.mjs) */
+@import "./fonts/pretendard.css";
+@import "tailwindcss";
+
+@source "../../../packages/ui/src";
+
+/* 디자인 토큰(§2.9) — 코드 규칙으로 고정 */
+@theme {
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Segoe UI", sans-serif;
+  --color-canvas: #f8fafc;
+  --color-side: #f8fafc;
+  --color-line: #e5e7eb;
+  --color-ink: #0f172a;
+  --color-muted: #64748b;
+  --color-accent: #2563eb;
+  --color-positive: #047857;
+  --color-loss: #dc2626;
+}
+
+html,
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* 범위 슬라이더(시뮬레이터) */
+input[type="range"].mp-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), #e2e8f0 var(--fill, 0%));
+  outline: none;
+}
+input[type="range"].mp-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 1px var(--color-accent);
+  cursor: pointer;
+}
+input[type="range"].mp-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 1px var(--color-accent);
+  cursor: pointer;
+}

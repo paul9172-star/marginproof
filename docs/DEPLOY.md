@@ -1,0 +1,113 @@
+# 배포 가이드
+
+정한 것: **Vercel(`marginproof.vercel.app`, 함수 리전 서울 `icn1`) + Supabase PostgreSQL(서울 `ap-northeast-2`)**.
+
+DB는 두 가지 방식 중 하나로 돌아갑니다. 코드는 같고 `DATABASE_URL` 유무만 다릅니다.
+
+| 방식                | 언제                                   | 저장 기능(규칙 저장·PR 이력·ingest·수락 이벤트) |
+| ------------------- | -------------------------------------- | ----------------------------------------------- |
+| A. SQLite 파일 동봉 | DB 없이 데모만 먼저 띄울 때            | ✗ (읽기 전용)                                   |
+| B. Supabase(서울)   | 정식 배포 — **권장, 이번에 정한 방식** | ✓                                               |
+
+> ⚠️ 로컬에서 PostgreSQL 16으로 골든 테스트 25개와 e2e 9개를 모두 통과시켰지만, 실제 Supabase·Vercel 계정으로 배포해 보지는 않았습니다. 첫 배포 때 맨 아래 "확인 포인트"를 꼭 점검하세요.
+
+## 1) GitHub에 올리기
+
+```bash
+cd marginproof   # 저장소 폴더
+git init && git add . && git commit -m "Marginproof 1~3단계"
+gh repo create marginproof --private --source . --push
+```
+
+`.data/`·`.env*`·`node_modules`·`.next`는 `.gitignore`에 있어 올라가지 않습니다.
+
+## 2) Supabase 프로젝트 만들기 (서울)
+
+1. supabase.com → New project
+   - Name: `marginproof` · Region: **Northeast Asia (Seoul) — ap-northeast-2**
+   - Database password: 강한 비밀번호(비밀번호 관리자에 저장)
+2. 프로젝트 화면 상단 **Connect** → 연결 문자열 두 개를 복사합니다.
+
+| 용도                        | 고를 것                | 포트   | 생김새                                                                                      |
+| --------------------------- | ---------------------- | ------ | ------------------------------------------------------------------------------------------- |
+| Mac에서 시드(최초 1회)      | **Session pooler**     | `5432` | `postgresql://postgres.<ref>:<비번>@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres` |
+| Vercel 함수(서버리스, 상시) | **Transaction pooler** | `6543` | `postgresql://postgres.<ref>:<비번>@aws-0-ap-northeast-2.pooler.supabase.com:6543/postgres` |
+
+- "Direct connection"(`db.<ref>.supabase.co`)은 IPv6 전용이라 집·사무실 네트워크에서 안 붙을 수 있어 쓰지 않습니다.
+- Transaction pooler는 named prepared statement를 지원하지 않지만, 우리 코드는 이름 없는 파라미터 쿼리만 써서 문제없습니다.
+- 비밀번호에 `@ : / ? #`가 있으면 URL 인코딩이 필요합니다(예: `@` → `%40`). 영문·숫자로 만들면 편합니다.
+- SSL은 자동(로컬호스트가 아니면 `ssl` 켬)입니다.
+
+## 3) 스키마 만들고 데모 데이터 채우기 (Mac에서 1회, 약 1분)
+
+```bash
+DATABASE_URL='postgresql://postgres.<ref>:<비번>@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres' pnpm db:reset:pg
+DATABASE_URL='…같은 주소…' pnpm demo:report     # 숫자 확인: 누적 ₩4,837,508 · 월말 ₩14,996,276
+```
+
+- `db:reset:pg`는 Marginproof 테이블을 **지우고** 다시 만듭니다(`packages/db/sql/pg/001_init.sql`). 실수 방지를 위해 일반 `pnpm db:reset`은 `DATABASE_URL`이 있으면 거부합니다.
+- `traces`·`llm_calls`는 월 파티션(2026-11·12, 2027-01 + DEFAULT)으로 만들어집니다.
+- Supabase 대시보드 Table Editor에서 `traces` 약 10.4만 행이 보이면 성공입니다.
+- 보안: Supabase는 public 스키마 테이블을 REST(anon 키)로도 노출할 수 있습니다. 우리는 REST를 쓰지 않으니 대시보드에 "RLS disabled" 경고가 뜨면 **Authentication → Policies에서 각 테이블 RLS를 켜고 정책은 만들지 않으면** 됩니다(서버의 `postgres` 사용자는 RLS 영향 없음). 또는 Settings → API → Exposed schemas에서 `public`을 빼세요.
+
+## 4) Vercel 프로젝트 설정
+
+vercel.com → Add New → Project → GitHub `marginproof` 가져오기.
+
+| 항목             | 값                                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| Project Name     | `marginproof` → 주소가 `marginproof.vercel.app`                                           |
+| Framework Preset | Next.js                                                                                   |
+| Root Directory   | **`apps/web`**                                                                            |
+| Install / Build  | 비워 두기 — `apps/web/vercel.json`에 들어 있음(`cd ../.. && pnpm install` / `pnpm build`) |
+| Node.js Version  | 22.x (Settings → General)                                                                 |
+| 함수 리전        | `icn1`(서울) — `vercel.json`의 `regions`. DB와 같은 도시라 쿼리 왕복이 짧음               |
+
+**Environment Variables** (Production·Preview 모두):
+
+| 이름                    | 값                                     |
+| ----------------------- | -------------------------------------- |
+| `DATABASE_URL`          | 2)의 **Transaction pooler(6543)** 주소 |
+| `MARGINPROOF_PG_POOL`   | `3` (함수 1개당 연결 수. 생략 시 5)    |
+| `NEXT_PUBLIC_DEMO_MODE` | `true`                                 |
+
+- `pnpm build`는 `DATABASE_URL`이 있으면 **DB를 건드리지 않습니다**(`packages/db/src/scripts/build-db.ts`). 배포할 때마다 데이터가 지워지는 일은 없습니다.
+- `marginproof.vercel.app`이 이미 다른 사람 것이면 Vercel이 `marginproof-<무작위>.vercel.app`을 줍니다. Settings → Domains에서 원하는 `*.vercel.app`으로 바꿀 수 있습니다(빈 이름일 때만).
+
+## 5) 확인 포인트 (첫 배포 직후)
+
+1. `https://marginproof.vercel.app/overview` 누적 비용이 **₩4,837,508**인가.
+   - 500 에러 → Vercel 함수 로그 확인. `password authentication failed`면 비번/URL 인코딩, `ENOTFOUND`면 호스트 오타, `relation … does not exist`면 3) 시드를 안 한 것.
+2. `/budget`에서 임계치를 바꾸고 **저장** → 새로고침해도 남아 있는가(쓰기 동작 확인).
+3. `/api/v1/guardrails/events`가 JSON을 주는가.
+4. 첫 요청이 느리면(콜드 스타트 1~2초) 정상. 계속 느리면 함수 리전이 `icn1`인지(Deployments → Functions) 확인.
+5. Supabase 무료 플랜은 7일간 요청이 없으면 프로젝트가 일시 정지됩니다. 대시보드에서 Restore 하면 데이터는 그대로입니다.
+
+## A안 — DB 없이 SQLite 동봉(읽기 전용)
+
+`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 86MB)을 만들어 함수에 함께 싣고, Vercel에서는 읽기 전용으로 엽니다. 화면은 다 보이지만 저장 기능은 실패합니다. Supabase 연결 전 임시 공개용으로만 쓰세요.
+
+## 아무 Node 서버(Railway·Fly.io·사내 VM)
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build          # SQLite면 데모 DB 생성, DATABASE_URL이면 DB 그대로
+pnpm start          # 3000 포트
+```
+
+## 나중에 할 것
+
+- 월 파티션: 2027-02부터는 DEFAULT 파티션에 들어갑니다(동작에는 문제 없음). 실데이터가 쌓이면 월초 크론으로 다음 달 파티션을 만듭니다.
+- 집계(`rebuildRollups`)는 실고객 수집이 시작되면 Vercel Cron(시간당)으로 돌립니다.
+
+## 환경 변수
+
+| 이름                      | 기본값                               | 설명                                               |
+| ------------------------- | ------------------------------------ | -------------------------------------------------- |
+| `DATABASE_URL`            | (없음 → SQLite)                      | PostgreSQL 연결 문자열. 있으면 PG 사용             |
+| `MARGINPROOF_PG_POOL`     | `5`                                  | 프로세스(함수)당 PG 연결 수                        |
+| `MARGINPROOF_DB_PATH`     | `<저장소 루트>/.data/marginproof.db` | SQLite 파일 위치                                   |
+| `MARGINPROOF_DB_READONLY` | (Vercel이면 자동 1)                  | SQLite를 읽기 전용으로 열기(PG에는 영향 없음)      |
+| `MARGINPROOF_INGEST_KEY`  | `mp_local_dev`                       | ingest API 키(운영은 테넌트별 해시 키 — 다음 단계) |
+| `GITHUB_APP_ID` 외 2개    | (없음 → 웹훅 501)                    | PR 봇. [`PR-BOT.md`](PR-BOT.md)                    |
+| `USD_KRW`                 | 1380                                 | 문서용. 데모 환율은 시드의 `fx_rates`가 기준       |

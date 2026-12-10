@@ -1,0 +1,30 @@
+# 의존성·빌드 산출물
+node_modules
+.next
+dist
+*.tsbuildinfo
+# Next.js가 실행할 때마다 다시 만든다(pnpm typecheck도 next typegen으로 생성)
+next-env.d.ts
+
+# 로컬 데모 DB(pnpm db:reset으로 다시 만든다)
+.data
+
+# 환경 변수 — 예시 파일(.env.example)만 올린다
+.env
+.env.*
+!.env.example
+
+# 테스트 산출물
+coverage
+playwright-report
+test-results
+
+# 배포·도구
+.vercel
+
+# OS·로그
+.DS_Store
+*.log
+
+# 동기화 때 남은 정리용 폴더(직접 지워도 됨)
+_to_delete/

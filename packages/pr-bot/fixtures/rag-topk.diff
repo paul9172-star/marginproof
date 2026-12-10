@@ -1,0 +1,12 @@
+diff --git a/src/rag/search.ts b/src/rag/search.ts
+index bbbbbbb..ccccccc 100644
+--- a/src/rag/search.ts
++++ b/src/rag/search.ts
+@@ -4,7 +4,7 @@ import { vectorStore } from './store';
+ export async function retrieveContext(query: string) {
+   return vectorStore.similaritySearch(query, {
+-    top_k: 3,
++    top_k: 10,
+     filter: { lang: 'ko' },
+   });
+ }

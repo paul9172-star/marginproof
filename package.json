@@ -1,0 +1,38 @@
+{
+  "name": "marginproof",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Marginproof — AI 기능의 업무 1건 원가·AI 기여마진을 원화로 보는 B2B 어드민",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "pnpm db:ensure && pnpm --filter @marginproof/web dev",
+    "build": "pnpm --filter @marginproof/db build-db && pnpm --filter @marginproof/web build",
+    "start": "pnpm --filter @marginproof/web start",
+    "db:reset": "pnpm --filter @marginproof/db reset",
+    "db:ensure": "pnpm --filter @marginproof/db ensure",
+    "db:reset:pg": "pnpm --filter @marginproof/db reset:pg",
+    "demo:report": "pnpm --filter @marginproof/db report",
+    "forecast:backtest": "pnpm --filter @marginproof/db backtest",
+    "screenshots": "pnpm --filter @marginproof/web screenshots",
+    "test": "pnpm -r --if-present test",
+    "coverage": "pnpm -r --if-present coverage",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.0",
+    "typescript": "^5.9.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild",
+      "sharp",
+      "unrs-resolver"
+    ]
+  }
+}

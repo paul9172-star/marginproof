@@ -1,0 +1,17 @@
+diff --git a/src/styles/button.css b/src/styles/button.css
+index ddddddd..eeeeeee 100644
+--- a/src/styles/button.css
++++ b/src/styles/button.css
+@@ -1,3 +1,3 @@
+ .btn {
+-  padding: 8px 12px;
++  padding: 8px 14px;
+ }
+diff --git a/src/agent.test.ts b/src/agent.test.ts
+index fffffff..1212121 100644
+--- a/src/agent.test.ts
++++ b/src/agent.test.ts
+@@ -1,3 +1,3 @@
+-const MODEL = 'gpt-4o';
++const MODEL = 'gpt-4o-mini';
+ test('x', () => {});

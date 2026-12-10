@@ -1,0 +1,45 @@
+// 자동 생성: docs/spec/07-demo-data.md 의 숫자와 같아야 한다 (pnpm demo:report로 재생성)
+export const GOLDEN = {
+  costMicros: 3505440800,
+  costKrw: 4837508,
+  forecastKrw: 14996276,
+  /** p10~p90 — 구간 공식은 docs/spec/08-forecast-backtest.md */
+  forecastBandKrw: [14_658_682, 15_333_869] as [number, number],
+  burnPct: '84.0',
+  aiMarginPct: '60.8',
+  pendingUsers: 463,
+  recoverable: 16,
+  deficitLossKrw: -480546,
+  watch: 28,
+  topUserMarginKrw: -88328,
+  resumeMonthlyTraces: 10590,
+  services: [
+    {
+      slug: 'chatbot',
+      traces: 63420,
+      unitKrw: 38,
+      monthCostKrw: 2424939,
+      forecastKrw: 7517311,
+      burnPct: '88.4',
+      marginPct: '73.8',
+    },
+    {
+      slug: 'resume',
+      traces: 3416,
+      unitKrw: 540,
+      monthCostKrw: 1849893,
+      forecastKrw: 5734668,
+      burnPct: '104.3',
+      marginPct: '-12.4',
+    },
+    {
+      slug: 'translate',
+      traces: 37332,
+      unitKrw: 15,
+      monthCostKrw: 562677,
+      forecastKrw: 1744297,
+      burnPct: '45.2',
+      marginPct: null,
+    },
+  ],
+} as const;

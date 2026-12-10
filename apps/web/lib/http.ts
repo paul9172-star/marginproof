@@ -1,0 +1,138 @@
+/**
+ * API 보호 도구 — 본문 크기 제한 · 호출 횟수 제한 · API 키 비교.
+ *
+ * 호출 횟수 제한은 서버 프로세스(서버리스 함수 인스턴스) 메모리에 센다. 인스턴스가 여러 개면 각자 세므로
+ * "최소한의 방어"다. 실고객 트래픽이 붙으면 Upstash Redis 같은 공유 저장소로 옮긴다(docs/NEXT-STEPS.md).
+ */
+import { timingSafeEqual } from 'node:crypto';
+import { NextResponse } from 'next/server';
+
+export const LIMITS = {
+  /** 이벤트 500건 × 약 1KB에 여유를 둔 값 */
+  ingest: { maxBytes: 1_000_000, perMinute: 300 },
+  acceptance: { maxBytes: 256_000, perMinute: 300 },
+  /** GitHub PR 이벤트(보통 수십 KB, 큰 PR도 수 MB) */
+  webhook: { maxBytes: 5_000_000, perMinute: 120 },
+  /** diff 5MB(zod 상한) + JSON 여유 */
+  prAnalyze: { maxBytes: 6_000_000, perMinute: 30 },
+  /** CSV 20MB + multipart 여유 */
+  imports: { maxBytes: 21_000_000, perMinute: 20 },
+  /** 규칙·설정 저장, 미리보기, 시뮬레이션 */
+  write: { maxBytes: 64_000, perMinute: 60 },
+} as const;
+
+type Fail = { ok: false; res: Response };
+
+/** 요청자 IP — Vercel은 x-forwarded-for 첫 값이 실제 클라이언트 */
+export function clientIp(req: Request): string {
+  const xf = req.headers.get('x-forwarded-for');
+  if (xf) return xf.split(',')[0]!.trim();
+  return req.headers.get('x-real-ip')?.trim() || 'local';
+}
+
+/** 길이가 달라도 시간이 같게 비교(키를 한 글자씩 맞혀 보는 공격 방지) */
+export function safeEqual(a: string | null | undefined, b: string): boolean {
+  if (typeof a !== 'string') return false;
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  if (x.length !== y.length) {
+    timingSafeEqual(y, y);
+    return false;
+  }
+  return timingSafeEqual(x, y);
+}
+
+/** x-api-key 또는 Authorization: Bearer */
+export function apiKeyOf(req: Request): string | null {
+  return req.headers.get('x-api-key') ?? req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? null;
+}
+
+const tooLarge = (max: number) =>
+  NextResponse.json(
+    { error: `요청 본문은 ${max.toLocaleString('ko-KR')}바이트 이하만 받습니다` },
+    { status: 413 },
+  );
+
+/**
+ * 본문을 최대 maxBytes까지만 읽는다. Content-Length가 크면 읽기 전에, 없거나 거짓이면 읽는 도중에 끊는다.
+ */
+export async function readBody(
+  req: Request,
+  maxBytes: number,
+): Promise<{ ok: true; bytes: Uint8Array } | Fail> {
+  const declared = Number(req.headers.get('content-length') ?? Number.NaN);
+  if (Number.isFinite(declared) && declared > maxBytes) return { ok: false, res: tooLarge(maxBytes) };
+  if (!req.body) return { ok: true, bytes: new Uint8Array() };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return { ok: false, res: tooLarge(maxBytes) };
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return { ok: true, bytes: out };
+}
+
+export async function readText(req: Request, maxBytes: number): Promise<{ ok: true; text: string } | Fail> {
+  const b = await readBody(req, maxBytes);
+  return b.ok ? { ok: true, text: new TextDecoder().decode(b.bytes) } : b;
+}
+
+/** JSON 본문. 크기 초과 413, 형식 오류는 value=null(각 라우트가 400으로 처리) */
+export async function readJson(req: Request, maxBytes: number): Promise<{ ok: true; value: unknown } | Fail> {
+  const t = await readText(req, maxBytes);
+  if (!t.ok) return t;
+  try {
+    return { ok: true, value: t.text ? JSON.parse(t.text) : null };
+  } catch {
+    return { ok: true, value: null };
+  }
+}
+
+// ── 호출 횟수 제한(고정 1분 창) ─────────────────────────────────────
+const g = globalThis as unknown as { __mpRate?: Map<string, { start: number; n: number }> };
+g.__mpRate ??= new Map();
+const buckets = g.__mpRate;
+const WINDOW = 60_000;
+
+/** 같은 (이름, id)로 1분에 perMinute번까지. 넘으면 429 + Retry-After */
+export function rateLimit(name: string, id: string, perMinute: number, now = Date.now()): Fail | null {
+  const key = `${name}:${id}`;
+  const b = buckets.get(key);
+  if (!b || now - b.start >= WINDOW) {
+    buckets.set(key, { start: now, n: 1 });
+    if (buckets.size > 10_000) sweep(now);
+    return null;
+  }
+  b.n++;
+  if (b.n <= perMinute) return null;
+  const retry = Math.max(1, Math.ceil((b.start + WINDOW - now) / 1000));
+  return {
+    ok: false,
+    res: NextResponse.json(
+      { error: `요청이 너무 많습니다. ${retry}초 뒤에 다시 시도하세요(1분에 ${perMinute}회)` },
+      { status: 429, headers: { 'retry-after': String(retry) } },
+    ),
+  };
+}
+
+function sweep(now: number) {
+  for (const [k, v] of buckets) if (now - v.start >= WINDOW) buckets.delete(k);
+}
+
+/** 테스트용 */
+export function resetRateLimits() {
+  buckets.clear();
+}

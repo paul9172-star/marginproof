@@ -1,0 +1,69 @@
+import { dotDate } from '@marginproof/ui';
+import { Calendar, ChevronDown, Upload } from 'lucide-react';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { ZeroPayloadBadge } from './ZeroPayloadBadge';
+
+/** 상단 툴바 — 브레드크럼 + 전역 필터(기간·환경) + Zero-Payload 배지 + CSV 업로드 */
+export function Toolbar({
+  section,
+  page,
+  from,
+  to,
+  extra,
+  showGlobal = true,
+  showActions = true,
+}: {
+  section: string;
+  page: string;
+  from?: string;
+  to?: string;
+  extra?: ReactNode;
+  showGlobal?: boolean;
+  /** Zero-Payload 배지 + CSV 업로드 버튼 */
+  showActions?: boolean;
+}) {
+  return (
+    <div className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-line bg-white/95 px-8 backdrop-blur">
+      <nav aria-label="브레드크럼" className="flex min-w-0 items-center gap-2 text-[17px]">
+        <span className="text-slate-500">{section}</span>
+        <span className="text-slate-300">/</span>
+        <span className="truncate font-semibold text-ink">{page}</span>
+      </nav>
+      <div className="flex shrink-0 items-center gap-2">
+        {extra}
+        {showGlobal && from && to && (
+          <>
+            <span
+              className="hidden h-9 items-center gap-2 rounded-lg border border-line px-3 text-[13px] text-ink xl:inline-flex"
+              title="이번 달(결제월) — 데모는 기간 고정"
+            >
+              <Calendar className="size-4 text-slate-500" aria-hidden />
+              {dotDate(from)} - {to.slice(5).replace('-', '.')}
+              <ChevronDown className="size-3.5 text-slate-400" aria-hidden />
+            </span>
+            <span
+              className="hidden h-9 items-center gap-2 rounded-lg border border-line px-3 text-[13px] text-ink lg:inline-flex"
+              title="환경 — 데모는 Production만"
+            >
+              환경: Production
+              <ChevronDown className="size-3.5 text-slate-400" aria-hidden />
+            </span>
+          </>
+        )}
+        {showActions && (
+          <>
+            <ZeroPayloadBadge />
+            <Link
+              href="/import"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-[13px] font-semibold text-white hover:bg-slate-800"
+            >
+              <Upload className="size-3.5" aria-hidden />
+              CSV 업로드
+            </Link>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
