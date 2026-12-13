@@ -370,3 +370,50 @@ describe('서버 보호 응답 처리(413·429)', () => {
     expect(mp.pending()).toHaveLength(0);
   });
 });
+
+describe('바로 종료해도 빠지지 않는다(서버리스·짧은 스크립트)', () => {
+  const capture = () => {
+    const sent: { user_ref?: string; trace_id: string }[] = [];
+    const f = vi.fn(async (_u: unknown, init?: RequestInit) => {
+      sent.push(...JSON.parse(String(init?.body)).events);
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    return { sent, f };
+  };
+
+  it('userSalt로 해시하는 track() 직후 shutdown() — 이벤트가 전송된다', async () => {
+    const { sent, f } = capture();
+    const mp = new Marginproof({ key: 'k', service: 'chatbot', fetch: f, flushIntervalMs: 0, userSalt: 's' });
+    await mp.track({ traceId: 'q1', userId: 'user-1' }, async () => openaiChat);
+    await mp.track({ traceId: 'q1', userId: 'user-1', step: 'b' }, async () => openaiChat);
+    await mp.shutdown();
+    expect(sent.map((e) => e.trace_id)).toEqual(['q1', 'q1']);
+    expect(sent[0]!.user_ref).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('record() 직후 shutdown() — 조립이 끝날 때까지 기다렸다 보낸다', async () => {
+    const { sent, f } = capture();
+    const mp = new Marginproof({ key: 'k', service: 'chatbot', fetch: f, flushIntervalMs: 0, userSalt: 's' });
+    mp.record({
+      traceId: 'r1',
+      userId: 'u',
+      model: 'gpt-4o',
+      provider: 'openai',
+      usage: { inputTokens: 10, outputTokens: 5 },
+    });
+    await mp.shutdown();
+    expect(sent.map((e) => e.trace_id)).toEqual(['r1']);
+  });
+
+  it('감싼 함수가 실패해도 실패 이벤트가 전송되고 원래 오류는 그대로 던진다', async () => {
+    const { sent, f } = capture();
+    const mp = new Marginproof({ key: 'k', service: 'chatbot', fetch: f, flushIntervalMs: 0, userSalt: 's' });
+    await expect(
+      mp.track({ traceId: 'e1', userId: 'u', model: 'gpt-4o' }, async () =>
+        Promise.reject(new Error('boom')),
+      ),
+    ).rejects.toThrow('boom');
+    await mp.shutdown();
+    expect(sent).toHaveLength(1);
+  });
+});

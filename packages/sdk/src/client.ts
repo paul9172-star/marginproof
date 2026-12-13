@@ -120,6 +120,8 @@ export class Marginproof {
   private flushing: Promise<void> | null = null;
   private warnings = 0;
   private restored = false;
+  /** 아직 큐에 들어가지 않은 이벤트(유저 ID 해시 등 비동기 조립 중) — flush가 기다린다 */
+  private readonly building = new Set<Promise<unknown>>();
 
   constructor(opts: MarginproofOptions) {
     this.o = {
@@ -151,7 +153,8 @@ export class Marginproof {
     try {
       result = await fn();
     } catch (err) {
-      this.safe(() =>
+      // 큐에 들어간 뒤에 돌려준다 — 바로 shutdown()해도 빠지지 않게(실패해도 throw하지 않음)
+      await this.safe(() =>
         this.enqueue(ctx, startedAt, t0, null, {
           status: isTimeout(err) ? 'timeout' : 'error',
           errorCode: errorCode(err),
@@ -160,7 +163,7 @@ export class Marginproof {
       throw err;
     }
     const unwrapped = unwrap(result);
-    this.safe(() => this.enqueue(ctx, startedAt, t0, unwrapped.usageSource, { status: 'ok' }));
+    await this.safe(() => this.enqueue(ctx, startedAt, t0, unwrapped.usageSource, { status: 'ok' }));
     return unwrapped.value as T;
   }
 
@@ -338,6 +341,8 @@ export class Marginproof {
   }
 
   private async doFlush(): Promise<void> {
+    // record()처럼 기다리지 않는 호출이 아직 조립 중이면 먼저 끝낸다
+    if (this.building.size) await Promise.allSettled([...this.building]);
     if (!this.restored) {
       this.restored = true;
       await this.restoreQueueFile();
@@ -437,13 +442,23 @@ export class Marginproof {
     }
   }
 
-  private safe(fn: () => unknown): void {
+  /** SDK 내부 작업을 실행한다. 절대 throw·reject하지 않고, 비동기면 flush가 기다릴 수 있게 추적한다 */
+  private safe(fn: () => unknown): Promise<void> {
     try {
       const r = fn();
-      if (r instanceof Promise) r.catch((e) => this.o.onError?.(e));
+      if (r instanceof Promise) {
+        const p = r.then(
+          () => undefined,
+          (e) => this.o.onError?.(e),
+        );
+        this.building.add(p);
+        void p.finally(() => this.building.delete(p));
+        return p as Promise<void>;
+      }
     } catch (err) {
       this.o.onError?.(err);
     }
+    return Promise.resolve();
   }
 
   private warnOnce(msg: string): void {

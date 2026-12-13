@@ -17,6 +17,7 @@
     "demo:report": "pnpm --filter @marginproof/db report",
     "forecast:backtest": "pnpm --filter @marginproof/db backtest",
     "screenshots": "pnpm --filter @marginproof/web screenshots",
+    "sdk:pack": "cd packages/sdk && pnpm build && pnpm pack --pack-destination ../../dist",
     "test": "pnpm -r --if-present test",
     "coverage": "pnpm -r --if-present coverage",
     "typecheck": "pnpm -r --if-present typecheck",

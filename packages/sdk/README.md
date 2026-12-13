@@ -2,10 +2,19 @@
 
 LLM 호출의 **토큰·상태 메타데이터만** Marginproof로 보내는 SDK. 프롬프트·응답 본문은 읽지 않습니다(Zero-Payload). 외부 의존성 없음.
 
+> 설치·키 발급·업무(traceId) 묶는 법·다른 언어·문제 해결은 **[연동·사용 가이드](../../docs/INTEGRATION.md)** 를 보세요.
+
+```bash
+# npm 배포 전: 저장소에서 묶어서 설치
+pnpm sdk:pack                                        # → dist/marginproof-sdk-0.1.0.tgz
+npm install /경로/marginproof/dist/marginproof-sdk-0.1.0.tgz   # 내 앱에서
+```
+
 ```ts
 import { Marginproof } from '@marginproof/sdk';
 const mp = new Marginproof({
-  key: process.env.MARGINPROOF_KEY!,
+  key: process.env.MARGINPROOF_KEY!, // 설정 → API 키에서 발급한 mp_live_…
+  endpoint: 'http://localhost:3000/api/v1/ingest/events',
   service: 'chatbot',
   userSalt: process.env.MARGINPROOF_SALT,
 });
@@ -51,8 +60,8 @@ await mp.accept({ traceId, action: 'edit', editRatio: 0.2 }); // accept | edit |
 
 ## 종료
 
-서버리스 핸들러 끝이나 프로세스 종료 전에 `await mp.shutdown()`.
+서버리스 핸들러 끝이나 프로세스 종료 전에 `await mp.shutdown()`. `track()`은 이벤트가 큐에 들어간 뒤에 끝나고, `shutdown()`·`flush()`는 `record()`처럼 조립 중인 이벤트까지 기다렸다 보냅니다 — 바로 종료해도 빠지지 않습니다.
 
 ## 배포(npm)
 
-`pnpm --filter @marginproof/sdk build` → `dist/`. 패키지 이름·npm 계정은 아직 확정 전입니다.
+`pnpm sdk:pack`으로 `dist/marginproof-sdk-0.1.0.tgz`를 만듭니다. npm 이름 `marginproof`는 비어 있음을 확인했고, 배포는 npm 계정이 필요합니다.
