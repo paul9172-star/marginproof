@@ -1,11 +1,13 @@
 /**
  * 이벤트 수집(POST /v1/ingest/events) 저장 계층.
- * 데모 테넌트를 오염시키지 않도록 별도 `sandbox` 테넌트에 저장한다.
+ *  - API 키가 가리키는 워크스페이스에 저장한다. 개발용 고정 키(MARGINPROOF_INGEST_KEY)는 화면에 안 나오는 `sandbox`로.
+ *  - 날짜는 이벤트 시각의 한국 날짜, 처음 보는 서비스는 자동 생성, 저장 뒤 그 기간의 집계를 다시 만든다.
  * Zero-Payload: core.sanitizeBatch를 통과한 화이트리스트 필드만 INSERT 한다.
  */
 import { callCostMicros, type FinOpsEvent, normalizeModel, sanitizeBatch } from '@marginproof/core';
 import type { DB } from './client';
-import { loadPriceBook } from './queries';
+import { kstDay, loadPriceBook } from './queries';
+import { ensureService, rebuildRollupsFor, serviceId } from './workspace';
 
 export const SANDBOX_TENANT = 'sandbox';
 
@@ -18,14 +20,20 @@ export interface IngestResult {
 
 export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TENANT): Promise<IngestResult> {
   const batch = sanitizeBatch(body);
-  const book = await loadPriceBook(db);
-  const day = new Date().toISOString().slice(0, 10);
+  const book = await loadPriceBook(db, tenantId === SANDBOX_TENANT ? null : tenantId);
+  const real = tenantId !== SANDBOX_TENANT;
   let unpriced = 0;
+  let from = '';
+  let to = '';
+  const known = new Set<string>();
 
   await db.tx(async (t) => {
     for (const e of batch.accepted as FinOpsEvent[]) {
       const model = normalizeModel(e.model);
-      const price = book.find(model, e.started_at.toISOString().slice(0, 10));
+      const day = kstDay(e.started_at);
+      if (!from || day < from) from = day;
+      if (!to || day > to) to = day;
+      const price = book.find(model, day);
       const cost = price
         ? callCostMicros(
             {
@@ -38,7 +46,11 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
           )
         : 0;
       if (!price) unpriced++;
-      const service = `${tenantId}:${e.service}`;
+      const service = serviceId(tenantId, e.service);
+      if (real && !known.has(service)) {
+        await ensureService(t, tenantId, e.service, model);
+        known.add(service);
+      }
       await t.run(
         `INSERT INTO llm_calls(tenant_id, service_id, trace_uid, span_name, provider, model, priced, input_tokens, output_tokens,
            cached_input_tokens, cache_write_tokens, reasoning_tokens, day, started_at, latency_ms, first_token_ms, status, error_code,
@@ -74,7 +86,7 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
           e.cost_usd_micros ?? null,
         ],
       );
-      // 같은 trace의 호출을 하루 단위로 묶는다(started_at = 그날 00:00Z)
+      // 같은 trace의 호출을 하루 단위로 묶는다(started_at = 그날 00:00 KST)
       await t.run(
         `INSERT INTO traces(tenant_id, service_id, trace_uid, feature_id, user_ref, plan_tier, day, started_at, status, success,
            call_count, retry_count, stream_aborted, cost_usd_micros)
@@ -92,7 +104,7 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
           e.user_ref ?? null,
           e.plan_tier ?? null,
           day,
-          `${day}T00:00:00Z`,
+          `${day}T00:00:00+09:00`,
           e.status,
           e.status === 'ok' && e.accepted !== 'reject' ? 1 : 0,
           e.is_retry ? 1 : 0,
@@ -101,13 +113,15 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
         ],
       );
     }
+    const today = kstDay(new Date());
     for (const [field, count] of Object.entries(batch.droppedCounts)) {
       await t.run(
         `INSERT INTO ingest_dropped_fields(tenant_id, day, field, count) VALUES (?, ?, ?, ?)
          ON CONFLICT(tenant_id, day, field) DO UPDATE SET count = ingest_dropped_fields.count + excluded.count`,
-        [tenantId, day, field, count],
+        [tenantId, today, field, count],
       );
     }
+    if (real && from) await rebuildRollupsFor(t, tenantId, from, to);
   });
 
   return { accepted: batch.accepted.length, rejected: batch.rejected, dropped: batch.dropped, unpriced };

@@ -31,6 +31,8 @@ export const TABLES = [
   'simulation_runs',
   'ingest_dropped_fields',
   'audit_logs',
+  'api_keys',
+  'csv_imports',
 ] as const;
 
 export function schemaSql(dialect: Dialect = 'sqlite'): string {

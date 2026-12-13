@@ -55,7 +55,7 @@ describe('업무 1건 원가 분포', () => {
   });
 });
 
-describe('AI 기여마진·상태 머신(§3.4.2)', () => {
+describe('AI 원가 차감 마진·상태 머신(§3.4.2)', () => {
   const ctx = { elapsedDays: 10, monthDays: 31, usdKrw: 1380 };
   const SONNET_TRACE = 390_000; // ₩538.2
   const user = (perDay: number[], over: Partial<Parameters<typeof computeUserMargin>[0]> = {}) =>

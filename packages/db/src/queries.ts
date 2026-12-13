@@ -24,10 +24,13 @@ import {
 } from '@marginproof/core';
 import type { DB } from './client';
 import { TENANT } from './seed';
+import { tenantOf } from './sql';
 
 // ── 컨텍스트 ─────────────────────────────────────────────────────
 export interface Ctx {
   tenantId: string;
+  /** demo = 가상 회사 하루마켓(seed 고정), workspace = 내 데이터 */
+  mode: 'demo' | 'workspace';
   company: string;
   month: string;
   monthDays: number;
@@ -37,9 +40,44 @@ export interface Ctx {
   from: string;
   to: string;
   days: string[];
+  /** 오늘(KST) — 데모는 시나리오 기준일 */
+  today: string;
+  /** 기준 월이 오늘이 속한 달인가(아니면 지난달: 예측 없이 실제 합계) */
+  isCurrentMonth: boolean;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** 오늘(한국 시간). 테스트·시연용으로 MARGINPROOF_NOW(ISO)로 바꿀 수 있다 */
+export function kstToday(
+  now: Date = process.env.MARGINPROOF_NOW ? new Date(process.env.MARGINPROOF_NOW) : new Date(),
+): string {
+  const k = new Date(now.getTime() + 9 * 3600_000);
+  return `${k.getUTCFullYear()}-${pad2(k.getUTCMonth() + 1)}-${pad2(k.getUTCDate())}`;
+}
+
+/** ISO 시각 → 한국 날짜(YYYY-MM-DD) — 집계 키 */
+export function kstDay(iso: string | Date): string {
+  return kstToday(typeof iso === 'string' ? new Date(iso) : iso);
+}
+
+function monthInfo(month: string): { monthDays: number; firstDow: number } {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return {
+    monthDays: new Date(Date.UTC(y, m, 0)).getUTCDate(),
+    firstDow: new Date(Date.UTC(y, m - 1, 1)).getUTCDay(),
+  };
+}
+
+export class WorkspaceMissingError extends Error {
+  constructor(tenantId: string) {
+    super(`워크스페이스가 아직 없습니다(${tenantId}). 설정에서 「내 데이터로 시작」을 누르세요.`);
+  }
 }
 
 export async function getCtx(db: DB): Promise<Ctx> {
+  const scoped = tenantOf(db);
+  if (scoped && scoped !== TENANT) return workspaceCtx(db, scoped);
   const row = (await db.get("SELECT value FROM meta WHERE key = 'scenario'")) as
     | { value: string }
     | undefined;
@@ -53,12 +91,10 @@ export async function getCtx(db: DB): Promise<Ctx> {
     usdKrw: number;
     tenantId: string;
   };
-  const days = Array.from(
-    { length: s.elapsedDays },
-    (_, i) => `${s.month}-${String(i + 1).padStart(2, '0')}`,
-  );
+  const days = Array.from({ length: s.elapsedDays }, (_, i) => `${s.month}-${pad2(i + 1)}`);
   return {
     tenantId: s.tenantId ?? TENANT,
+    mode: 'demo',
     company: s.company,
     month: s.month,
     monthDays: s.monthDays,
@@ -68,11 +104,59 @@ export async function getCtx(db: DB): Promise<Ctx> {
     from: days[0]!,
     to: days.at(-1)!,
     days,
+    today: days.at(-1)!,
+    isCurrentMonth: true,
   };
 }
 
-export async function loadPriceBook(db: DB): Promise<PriceBook> {
-  const rows = (await db.all('SELECT * FROM model_pricing')) as {
+/** 내 워크스페이스: 기준 월(기본 = 오늘이 속한 달)의 1일 ~ 오늘(지난달이면 말일) */
+async function workspaceCtx(db: DB, tenantId: string): Promise<Ctx> {
+  const t = (await db.get('SELECT id, name, usd_krw FROM tenants WHERE id = ?', [tenantId])) as
+    | { id: string; name: string; usd_krw: number }
+    | undefined;
+  if (!t) throw new WorkspaceMissingError(tenantId);
+  const today = kstToday();
+  const nowMonth = today.slice(0, 7);
+  const sel = (
+    (await db.get('SELECT value FROM meta WHERE key = ?', [`ws_month:${tenantId}`])) as
+      | { value: string }
+      | undefined
+  )?.value;
+  // 미래 달이나 잘못된 값이면 이번 달
+  const month = sel && /^\d{4}-\d{2}$/.test(sel) && sel <= nowMonth ? sel : nowMonth;
+  const { monthDays, firstDow } = monthInfo(month);
+  const isCurrentMonth = month === nowMonth;
+  const elapsedDays = isCurrentMonth ? Number(today.slice(8, 10)) : monthDays;
+  const days = Array.from({ length: elapsedDays }, (_, i) => `${month}-${pad2(i + 1)}`);
+  return {
+    tenantId,
+    mode: 'workspace',
+    company: t.name,
+    month,
+    monthDays,
+    elapsedDays,
+    firstDow,
+    usdKrw: Number(t.usd_krw),
+    from: days[0]!,
+    to: days.at(-1)!,
+    days,
+    today,
+    isCurrentMonth,
+  };
+}
+
+/**
+ * 단가표. 공통 기본표(tenant_id = '') 위에, 워크스페이스가 고친 모델은 그 워크스페이스 행만 쓴다.
+ * tenantId를 안 주면 연결 핸들의 테넌트(없으면 공통표만).
+ */
+export async function loadPriceBook(
+  db: DB,
+  tenantId: string | null = tenantOf(db) ?? null,
+): Promise<PriceBook> {
+  const rows = (await db.all("SELECT * FROM model_pricing WHERE tenant_id = '' OR tenant_id = ?", [
+    tenantId ?? '',
+  ])) as {
+    tenant_id: string;
     provider: ModelPrice['provider'];
     model: string;
     label: string;
@@ -83,19 +167,38 @@ export async function loadPriceBook(db: DB): Promise<PriceBook> {
     cache_write_milli: number | null;
     source_note: string | null;
   }[];
+  const overridden = new Set(rows.filter((r) => r.tenant_id !== '' && tenantId).map((r) => r.model));
   return new PriceBook(
-    rows.map((r) => ({
-      provider: r.provider,
-      model: r.model,
-      label: r.label,
-      effectiveFrom: r.effective_from,
-      inputMilli: r.input_milli,
-      outputMilli: r.output_milli,
-      cachedInputMilli: r.cached_input_milli ?? undefined,
-      cacheWriteMilli: r.cache_write_milli ?? undefined,
-      sourceNote: r.source_note ?? '',
-    })),
+    rows
+      .filter((r) => (overridden.has(r.model) ? r.tenant_id !== '' : true))
+      .map((r) => ({
+        provider: r.provider,
+        model: r.model,
+        label: r.label,
+        effectiveFrom: String(r.effective_from).slice(0, 10),
+        inputMilli: Number(r.input_milli),
+        outputMilli: Number(r.output_milli),
+        cachedInputMilli: r.cached_input_milli ?? undefined,
+        cacheWriteMilli: r.cache_write_milli ?? undefined,
+        sourceNote: r.source_note ?? '',
+      })),
   );
+}
+
+/**
+ * 월말 예측. 월 중간에 수집을 시작했으면(앞쪽 날이 모두 0) 첫 데이터가 있는 날부터 예측한다 —
+ * 수집 전 날을 "0원 쓴 날"로 치면 평균이 낮아지고 구간이 부풀기 때문. 결과의 일별 배열·합계는 월 전체 기준.
+ */
+export function forecastFrom(dailyMicros: number[], ctx: Ctx): ReturnType<typeof forecastMonth> {
+  const lead = dailyMicros.findIndex((v) => v > 0);
+  if (lead <= 0)
+    return forecastMonth({ dailyKrw: dailyMicros, monthDays: ctx.monthDays, firstDow: ctx.firstDow });
+  const fc = forecastMonth({
+    dailyKrw: dailyMicros.slice(lead),
+    monthDays: ctx.monthDays - lead,
+    firstDow: (ctx.firstDow + lead) % 7,
+  });
+  return { ...fc, elapsedDays: dailyMicros.length };
 }
 
 // ── 서비스 요약 ──────────────────────────────────────────────────
@@ -126,6 +229,8 @@ export interface ServiceSummary {
   traces: number;
   successTraces: number;
   calls: number;
+  /** trace_id 없이 '호출 1건 = 업무 1건'으로 센 업무(CSV). 0보다 크면 업무 1건 원가가 낮게 보일 수 있다 */
+  perCallTraces: number;
   /** 업무 1건 평균 원가(원, 소수 포함 — 표시 시 roundUnitCostKrw) */
   unitCostKrw: number | null;
   monthCostMicros: number;
@@ -200,6 +305,16 @@ export async function getServiceSummaries(db: DB, ctxIn?: Ctx): Promise<ServiceS
     ).map((r) => [r.service_id, r]),
   );
 
+  const perCall = new Map(
+    (
+      (await db.all(
+        `SELECT service_id, SUM(synthetic) AS n FROM traces
+           WHERE tenant_id = ? AND synthetic = 1 AND day BETWEEN ? AND ? GROUP BY service_id`,
+        [ctx.tenantId, ctx.from, ctx.to],
+      )) as { service_id: string; n: unknown }[]
+    ).map((r) => [r.service_id, Number(r.n ?? 0)]),
+  );
+
   return (await services(db, ctx)).map((s) => {
     const rows = roll.filter((r) => r.service_id === s.id);
     const dailyMicros = ctx.days.map((d) => rows.find((r) => r.day === d)?.cost_usd_micros ?? 0);
@@ -207,7 +322,7 @@ export async function getServiceSummaries(db: DB, ctxIn?: Ctx): Promise<ServiceS
     const success = rows.reduce((a, r) => a + r.success_traces, 0);
     const calls = rows.reduce((a, r) => a + r.calls, 0);
     const micros = dailyMicros.reduce((a, b) => a + b, 0);
-    const fc = forecastMonth({ dailyKrw: dailyMicros, monthDays: ctx.monthDays, firstDow: ctx.firstDow });
+    const fc = forecastFrom(dailyMicros, ctx);
     const forecastKrw = fc.forecastKrw === null ? null : microsToKrw(fc.forecastKrw, ctx.usdKrw);
     const budget = budgets.get(s.id) ?? null;
     const burn = budget === null ? null : projectedBurnPct(forecastKrw, budget);
@@ -229,6 +344,7 @@ export async function getServiceSummaries(db: DB, ctxIn?: Ctx): Promise<ServiceS
       traces,
       successTraces: success,
       calls,
+      perCallTraces: perCall.get(s.id) ?? 0,
       unitCostKrw: traces ? (micros * ctx.usdKrw) / 1e6 / traces : null,
       monthCostMicros: micros,
       monthCostKrw: microsToKrw(micros, ctx.usdKrw),
@@ -297,7 +413,7 @@ export async function getOverview(db: DB, ctxIn?: Ctx): Promise<Overview> {
   const svcs = await getServiceSummaries(db, ctx);
   const dailyMicros = ctx.days.map((_, i) => svcs.reduce((a, s) => a + (s.dailyMicros[i] ?? 0), 0));
   const totalMicros = dailyMicros.reduce((a, b) => a + b, 0);
-  const fc = forecastMonth({ dailyKrw: dailyMicros, monthDays: ctx.monthDays, firstDow: ctx.firstDow });
+  const fc = forecastFrom(dailyMicros, ctx);
   const forecastKrw = fc.forecastKrw === null ? null : microsToKrw(fc.forecastKrw, ctx.usdKrw);
   const companyBudget =
     (

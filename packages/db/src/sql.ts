@@ -230,3 +230,49 @@ export class PgSql implements Sql {
     if (!this.client) await this.pool.end();
   }
 }
+
+// ── 테넌트 범위 ────────────────────────────────────────────────
+/**
+ * 연결 핸들에 "지금 보는 회사(테넌트)"를 붙인다. 조회 함수는 getCtx(db)에서 이 값을 읽어
+ * 데모(하루마켓)인지 내 워크스페이스인지 판단한다. 쿼리 실행은 안쪽 핸들에 그대로 맡긴다.
+ */
+export class TenantSql implements Sql {
+  constructor(
+    readonly inner: Sql,
+    readonly tenantId: string,
+  ) {}
+  get dialect() {
+    return this.inner.dialect;
+  }
+  all<T>(q: string, params?: Params) {
+    return this.inner.all<T>(q, params);
+  }
+  get<T>(q: string, params?: Params) {
+    return this.inner.get<T>(q, params);
+  }
+  run(q: string, params?: Params) {
+    return this.inner.run(q, params);
+  }
+  insertId(q: string, params?: Params) {
+    return this.inner.insertId(q, params);
+  }
+  exec(script: string) {
+    return this.inner.exec(script);
+  }
+  tx<T>(fn: (t: Sql) => Promise<T>): Promise<T> {
+    return this.inner.tx((t) => fn(new TenantSql(t, this.tenantId)));
+  }
+  insertMany(table: string, columns: readonly string[], rows: readonly (readonly unknown[])[]) {
+    return this.inner.insertMany(table, columns, rows);
+  }
+  /** 공유 연결이므로 닫지 않는다(안쪽 핸들의 주인이 닫는다) */
+  async close() {}
+}
+
+export function withTenant(db: Sql, tenantId: string): TenantSql {
+  return new TenantSql(db instanceof TenantSql ? db.inner : db, tenantId);
+}
+
+export function tenantOf(db: Sql): string | undefined {
+  return db instanceof TenantSql ? db.tenantId : undefined;
+}

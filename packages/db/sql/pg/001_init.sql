@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS services (
 );
 
 CREATE TABLE IF NOT EXISTS model_pricing (
+  tenant_id          TEXT NOT NULL DEFAULT '',  -- '' = 공통 기본 단가표, 워크스페이스가 고친 단가는 그 테넌트 id
   provider           TEXT NOT NULL,
   model              TEXT NOT NULL,
   label              TEXT NOT NULL,
@@ -48,7 +49,7 @@ CREATE TABLE IF NOT EXISTS model_pricing (
   cached_input_milli INTEGER,
   cache_write_milli  INTEGER,
   source_note        TEXT,
-  PRIMARY KEY (provider, model, effective_from)
+  PRIMARY KEY (tenant_id, provider, model, effective_from)
 );
 
 CREATE TABLE IF NOT EXISTS fx_rates (
@@ -314,4 +315,32 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   target     TEXT,
   detail     TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+
+-- 수집 API 키(원문은 발급할 때 한 번만 보여 주고, 해시만 저장)
+CREATE TABLE IF NOT EXISTS api_keys (
+  id           BIGSERIAL PRIMARY KEY,
+  tenant_id    TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  prefix       TEXT NOT NULL,
+  key_hash     TEXT NOT NULL UNIQUE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ,
+  revoked_at   TIMESTAMPTZ
+);
+
+-- CSV 사용량 가져오기 기록(같은 파일 중복 저장 방지·되돌리기)
+CREATE TABLE IF NOT EXISTS csv_imports (
+  id          BIGSERIAL PRIMARY KEY,
+  tenant_id   TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  file_name   TEXT NOT NULL,
+  sha256      TEXT NOT NULL,
+  rows        INTEGER NOT NULL,
+  requests    INTEGER NOT NULL,
+  cost_usd_micros BIGINT NOT NULL,
+  period_from DATE,
+  period_to   DATE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, sha256)
 );

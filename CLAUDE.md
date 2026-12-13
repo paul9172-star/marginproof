@@ -12,3 +12,4 @@
 - 패키지: core(계산) · db(조회·시드) · demo-data · ui · sdk(@marginproof/sdk) · pr-bot(PR 원가 감시). PR 봇 예측도 core 원가 함수만 쓴다.
 - 남은 계정·결정 작업은 `docs/NEXT-STEPS.md`.
 - 막히면 기획서 §10.D(열린 질문)를 먼저 보고, 없으면 예종님께 묻는다.
+- 데모(테넌트 `demo-harumarket`, seed 고정)와 내 워크스페이스(테넌트 `workspace`)는 같은 조회 코드를 쓴다. 어느 쪽인지는 연결 핸들에 붙은 테넌트(`withTenant`)로 `getCtx`가 판단한다. 로컬 SQLite는 파일도 분리(`.data/workspace.db`) — `pnpm db:reset`이 내 데이터를 지우지 않게. 화면 모드는 쿠키 `mp_ws`(`lib/data.ts`).

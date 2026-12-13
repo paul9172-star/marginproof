@@ -292,6 +292,29 @@ export interface CsvRowError {
   raw: string[];
 }
 
+/** 저장용 행 단위 기록(analyzeCsv의 collect 옵션). 합계 행이면 requests > 1 */
+export interface UsageRecord {
+  /** ISO 시각(UTC) */
+  ts: string;
+  model: string;
+  provider: string | null;
+  /** 캐시 제외 입력 토큰 */
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens: number;
+  cacheWriteTokens: number;
+  /** 이 행이 나타내는 요청(업무) 수 */
+  requests: number;
+  service: string;
+  traceId: string | null;
+  userRef: string | null;
+  status: 'ok' | 'error';
+  isRetry: boolean;
+  /** 우리 단가표로 계산한 금액(행 전체). 단가 미등록이면 0 */
+  micros: number;
+  priced: boolean;
+}
+
 export interface CsvAnalysis {
   adapter: CsvAdapter;
   adapterDetected: CsvAdapter;
@@ -331,6 +354,8 @@ export interface CsvAnalysis {
   byMonth: { month: string; krw: number }[];
   leak: { retryMicros: number; errorMicros: number; share: number } | null;
   insights: { title: string; body: string; tone: 'neutral' | 'warn' | 'loss' }[];
+  /** collect: true일 때만 — 내 워크스페이스에 저장할 행 */
+  records?: UsageRecord[];
 }
 
 const MAX_REJECT_SAMPLES = 200;
@@ -343,8 +368,11 @@ export function analyzeCsv(
     mapping?: ColumnMap;
     fileName?: string;
     adapter?: CsvAdapter;
+    /** 저장용 행 단위 기록도 돌려준다 */
+    collect?: boolean;
   },
 ): CsvAnalysis {
+  const records: UsageRecord[] | undefined = opts.collect ? [] : undefined;
   const book = opts.priceBook ?? new PriceBook();
   const delimiter = detectDelimiter(text);
   const rows = parseCsv(text, delimiter);
@@ -435,12 +463,34 @@ export function analyzeCsv(
         hasReported = true;
         reported += Math.round(Number(costRaw.replace(/[$,]/g, '')) * 1_000_000);
       }
+      const uncached = rule.cachedIncludedInInput ? Math.max(0, inTok - cachedTok) : inTok;
+      const statusRaw = (get('status') ?? '').toLowerCase();
+      const retryRaw = (get('is_retry') ?? '').toLowerCase();
+      const rec: UsageRecord | null = records
+        ? {
+            ts,
+            model,
+            provider: price?.provider ?? null,
+            inputTokens: uncached,
+            outputTokens: outTok,
+            cachedInputTokens: cachedTok,
+            cacheWriteTokens: write5m + write1h,
+            requests: reqN,
+            service: svc,
+            traceId: traceId || null,
+            userRef: get('user_ref') || null,
+            status: statusRaw && !['ok', 'success', 'succeeded', '200'].includes(statusRaw) ? 'error' : 'ok',
+            isRetry: ['true', '1', 'y', 'yes'].includes(retryRaw),
+            micros: 0,
+            priced: Boolean(price),
+          }
+        : null;
+      if (rec) records!.push(rec);
       if (!price) {
         unpriced += reqN;
         unpricedModels.add(model);
         continue;
       }
-      const uncached = rule.cachedIncludedInInput ? Math.max(0, inTok - cachedTok) : inTok;
       let micros = callCostMicros(
         {
           inputTokens: uncached,
@@ -458,6 +508,7 @@ export function analyzeCsv(
           1000,
         );
       totalMicros += micros;
+      if (rec) rec.micros = micros;
       const m = byModel.get(model) ?? { calls: 0, micros: 0 };
       m.calls += reqN;
       m.micros += micros;
@@ -536,6 +587,7 @@ export function analyzeCsv(
     byMonth: monthRows,
     leak,
     insights: [],
+    ...(records ? { records } : {}),
   };
   analysis.insights = buildInsights(analysis, opts.usdKrw);
   return analysis;
@@ -564,7 +616,9 @@ function buildInsights(a: CsvAnalysis, usdKrw: number): CsvAnalysis['insights'] 
     out.push({
       title: `가장 비싼 서비스: ${topSvc.service} (${Math.round(topSvc.share * 100)}%)`,
       body: a.requestCountKnown
-        ? `${won(topSvc.krw)} · 업무 ${topSvc.traces.toLocaleString('ko-KR')}건${topSvc.unitKrw !== null ? ` · 건당 ${won(topSvc.unitKrw)}` : ''}`
+        ? a.hasTraceId
+          ? `${won(topSvc.krw)} · 업무 ${topSvc.traces.toLocaleString('ko-KR')}건${topSvc.unitKrw !== null ? ` · 건당 ${won(topSvc.unitKrw)}` : ''}`
+          : `${won(topSvc.krw)} · 호출 ${topSvc.traces.toLocaleString('ko-KR')}건${topSvc.unitKrw !== null ? ` · 호출 1건 ${won(topSvc.unitKrw)}` : ''}(trace_id가 없어 업무로 묶지 못함)`
         : `${won(topSvc.krw)} · 요청 수 컬럼이 없어 건당 원가는 계산하지 않았습니다`,
       tone: topSvc.share > 0.5 ? 'warn' : 'neutral',
     });

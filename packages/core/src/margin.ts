@@ -1,8 +1,8 @@
 /**
- * 유저 단위 AI 기여마진과 상태 판정.
+ * 유저 단위 AI 원가 차감 마진과 상태 판정.
  *
- *   AI 기여마진 = 월 구독료 − AI 변동원가(월말 예상)
- *   AI 기여마진율 = AI 기여마진 / 월 구독료
+ *   AI 원가 차감 마진 = 월 구독료 − AI 변동원가(월말 예상)
+ *   AI 원가 차감 마진율 = AI 원가 차감 마진 / 월 구독료
  *
  * 인프라·인건비·결제수수료는 빠져 있다(총마진 아님). 화면에도 그대로 밝힌다.
  *
@@ -171,7 +171,7 @@ function sum(xs: readonly number[]): number {
   return s;
 }
 
-/** 서비스 단위 AI 기여마진(월 매출 vs 월말 예상 원가) */
+/** 서비스 단위 AI 원가 차감 마진(월 매출 vs 월말 예상 원가) */
 export function serviceMargin(
   revenueKrw: number,
   projectedCostKrw: number,

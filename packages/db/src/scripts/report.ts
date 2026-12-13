@@ -142,7 +142,7 @@ const md = `# §7 데모 데이터셋과 수치 검산 (재작성판)
 - 서비스 예산 합 = 전사 예산(8,500,000 + 5,500,000 + 3,860,000 = 17,860,000).
 - 예측 구간 p10~p90: ${W(k.forecastBandKrw?.[0])} ~ ${W(k.forecastBandKrw?.[1])} (일비용 표준편차 × √(남은일수 × 월일수 ÷ 경과일) × 1.2816 — 근거는 \`08-forecast-backtest.md\`)${k.forecastTrend ? ` · ${k.forecastTrend === 'up' ? '증가' : '감소'} 추세 감지` : ' · 추세 없음'}.
 
-### (c) 매출과 AI 기여마진 (변동원가 기준 — 총마진 아님)
+### (c) 매출과 AI 원가 차감 마진 (변동원가 기준 — 총마진 아님)
 
 | 서비스 | 과금 | 월 매출 | 월말 예상 원가 | 마진 | 마진율 |
 |---|---|---:|---:|---:|---:|
@@ -151,7 +151,7 @@ const md = `# §7 데모 데이터셋과 수치 검산 (재작성판)
 | **대고객 합** | | **${W(k.customerRevenueKrw)}** | **${W(k.customerForecastKrw)}** | **${W(k.aiMarginKrw)}** | **${P(k.aiMarginPct)}** |
 | 번역기(사내) | 좌석 240 × ₩8,200 내부 청구 = ${W(tr.revenueKrw)} | — | ${W(tr.forecastKrw)} | — | 수락률 **${P(tr.acceptancePct)}** (그대로 ${P(tr.goodAsIsPct)}) |
 
-- **전사 평균 AI 기여마진은 대고객 서비스만** 포함한다. 사내 AX의 내부 청구는 매출이 아니라서 §3.6 원칙대로 "비용 효율(수락률)"로 본다.
+- **전사 평균 AI 원가 차감 마진은 대고객 서비스만** 포함한다. 사내 AX의 내부 청구는 매출이 아니라서 §3.6 원칙대로 "비용 효율(수락률)"로 본다.
 - 자소서가 적자인 이유가 숫자로 나온다: 원가 중 **무료 유저 ${N(free.n)}건이 ${W(microsToKrw(free.m, ctx.usdKrw))}**(${P((free.m / (free.m + pro.m)) * 100)}), Pro 유저 ${N(pro.n)}건이 ${W(microsToKrw(pro.m, ctx.usdKrw))}. 무료 1,300명의 월말 예상 원가 ${W(ur.summary.freeUsersProjectedKrw)}가 매출 0으로 얹힌다.
 - 손익분기: ₩29,000 ÷ ₩538.2 = **53.9건/월**. 10일 누적 18건(×3.1 = 55.8건)부터 적자 구간.
 

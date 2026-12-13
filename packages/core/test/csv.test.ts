@@ -79,6 +79,26 @@ describe('즉시 분석', () => {
   });
 });
 
+describe('trace_id 없는 파일은 호출 기준으로 표시', () => {
+  const rows = (withTrace: boolean) =>
+    [
+      `timestamp,model,input_tokens,output_tokens,service${withTrace ? ',trace_id' : ''}`,
+      `2026-12-01T10:00:00+09:00,gpt-4o,5000,1500,chatbot${withTrace ? ',t1' : ''}`,
+      `2026-12-01T10:00:05+09:00,gpt-4o,5000,1500,chatbot${withTrace ? ',t1' : ''}`,
+      `2026-12-01T11:00:00+09:00,gpt-4o-mini,1000,100,resume${withTrace ? ',t2' : ''}`,
+    ].join('\n');
+  it('trace_id가 있으면 업무로 묶고 「업무·건당」, 없으면 「호출·호출 1건」', () => {
+    const a = analyzeCsv(rows(true), { usdKrw: 1380 });
+    const b = analyzeCsv(rows(false), { usdKrw: 1380 });
+    expect(a.hasTraceId).toBe(true);
+    expect(b.hasTraceId).toBe(false);
+    expect(a.byService.find((s) => s.service === 'chatbot')).toMatchObject({ calls: 2, traces: 1 });
+    expect(b.byService.find((s) => s.service === 'chatbot')).toMatchObject({ calls: 2, traces: 2 });
+    expect(a.insights[1]!.body).toMatch(/업무 1건 · 건당/);
+    expect(b.insights[1]!.body).toMatch(/호출 2건 · 호출 1건 .*업무로 묶지 못함/);
+  });
+});
+
 describe('단가 적용일', () => {
   it('지난달 행도 단가가 매칭된다(시드 적용일이 과거)', () => {
     const a = analyzeCsv('timestamp,model,input_tokens,output_tokens\n2026-11-15,gpt-4o,5000,1500', {

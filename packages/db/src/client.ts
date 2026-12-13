@@ -36,8 +36,15 @@ function readOnlyMode(): boolean {
   return process.env.MARGINPROOF_DB_READONLY === '1' || Boolean(process.env.VERCEL);
 }
 
+/** 내 워크스페이스(실데이터) SQLite 파일 — 데모 DB와 따로 둬서 `pnpm db:reset`이 지우지 않는다 */
+export function workspaceDbPath(): string {
+  const env = process.env.MARGINPROOF_WORKSPACE_DB_PATH;
+  if (env?.trim()) return resolve(/*turbopackIgnore: true*/ env);
+  return join(findRepoRoot(), '.data', 'workspace.db');
+}
+
 // 개발 서버 핫리로드에서도 연결을 하나만 유지
-const g = globalThis as unknown as { __marginproofDb?: Promise<DB> };
+const g = globalThis as unknown as { __marginproofDb?: Promise<DB>; __marginproofWsDb?: Promise<DB> };
 
 /** 공유 연결(Next.js 서버에서 재사용) */
 export function getDb(): Promise<DB> {
@@ -69,8 +76,46 @@ export async function openForWrite(p = dbPath(), url: string | null = databaseUr
   return SqliteSql.open(p);
 }
 
+/**
+ * 내 워크스페이스 연결. PostgreSQL이면 데모와 같은 DB(테넌트로 구분), SQLite면 별도 파일을 연다.
+ * 파일이 없으면 만들고, 스키마는 매번 CREATE IF NOT EXISTS로 맞춘다.
+ */
+export function getWorkspaceDb(): Promise<DB> {
+  if (!g.__marginproofWsDb) {
+    const p = openWorkspace();
+    g.__marginproofWsDb = p;
+    p.catch(() => {
+      if (g.__marginproofWsDb === p) g.__marginproofWsDb = undefined;
+    });
+  }
+  return g.__marginproofWsDb;
+}
+
+async function openWorkspace(): Promise<DB> {
+  const url = databaseUrl();
+  if (url) return getDb();
+  if (readOnlyMode()) {
+    throw new Error(
+      '배포 환경(읽기 전용)에서는 SQLite 워크스페이스를 쓸 수 없습니다. DATABASE_URL(PostgreSQL)을 설정하세요.',
+    );
+  }
+  return openWorkspaceFile(workspaceDbPath());
+}
+
+/** 워크스페이스 파일을 열고 스키마를 맞춘다(테스트에서 경로를 직접 줄 때도 사용) */
+export async function openWorkspaceFile(p: string): Promise<DB> {
+  mkdirSync(dirname(p), { recursive: true });
+  const db = SqliteSql.open(p);
+  const { schemaSql } = await import('./seed');
+  await db.exec(schemaSql('sqlite'));
+  return db;
+}
+
 export async function closeCached(): Promise<void> {
-  const db = await g.__marginproofDb;
+  const db = await g.__marginproofDb?.catch(() => undefined);
+  const ws = await g.__marginproofWsDb?.catch(() => undefined);
   g.__marginproofDb = undefined;
+  g.__marginproofWsDb = undefined;
   await db?.close();
+  if (ws && ws !== db) await ws.close();
 }
