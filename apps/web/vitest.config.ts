@@ -7,6 +7,8 @@ export default defineConfig({
       '@': fileURLToPath(new URL('.', import.meta.url)),
       // Next 밖에서는 server-only 가드를 빈 모듈로
       'server-only': fileURLToPath(new URL('./test/server-only-stub.ts', import.meta.url)),
+      // 요청 밖에서 라우트를 부르므로 쿠키는 테스트 저장소로
+      'next/headers': fileURLToPath(new URL('./test/next-headers-stub.ts', import.meta.url)),
     },
   },
   test: {

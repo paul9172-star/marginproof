@@ -73,3 +73,14 @@ test('9. 사내 번역기: 행동 기반 ROI', async ({ page }) => {
   await expect(page.getByText('행동 기반 ROI')).toBeVisible();
   await expect(page.getByText('89.0%').first()).toBeVisible();
 });
+
+test('10. 연동 가이드: 문서가 화면에 보이고 문서 사이를 오간다', async ({ page }) => {
+  await page.goto('/guide');
+  await expect(page.getByRole('heading', { level: 1, name: '연동·사용 가이드' })).toBeVisible();
+  await expect(page.locator('.mp-doc h2')).toHaveCount(10);
+  await page
+    .getByRole('navigation', { name: '문서 목차' })
+    .getByRole('link', { name: '내 데이터로 쓰기' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: '내 데이터로 쓰기' })).toBeVisible();
+});
