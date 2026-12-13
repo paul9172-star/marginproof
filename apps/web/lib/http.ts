@@ -136,3 +136,27 @@ function sweep(now: number) {
 export function resetRateLimits() {
   buckets.clear();
 }
+
+// ── 수집 API 키 → 어디에 저장할지 ─────────────────────────────────
+export type IngestTarget = { kind: 'workspace'; tenantId: string } | { kind: 'sandbox' };
+
+/**
+ * 1) 설정 화면에서 발급한 키(mp_live_…) → 내 워크스페이스
+ * 2) 환경 변수 MARGINPROOF_INGEST_KEY와 같으면 → 화면에 안 나오는 sandbox(개발·시험용, 설정했을 때만)
+ * 3) 그 밖에는 null(401)
+ */
+export async function resolveIngestKey(key: string | null): Promise<IngestTarget | null> {
+  if (!key) return null;
+  if (key.startsWith('mp_live_')) {
+    const { getWorkspaceDb, resolveApiKey } = await import('@marginproof/db');
+    try {
+      const tenantId = await resolveApiKey(await getWorkspaceDb(), key);
+      return tenantId ? { kind: 'workspace', tenantId } : null;
+    } catch {
+      return null;
+    }
+  }
+  const dev = process.env.MARGINPROOF_INGEST_KEY;
+  if (dev && safeEqual(key, dev)) return { kind: 'sandbox' };
+  return null;
+}

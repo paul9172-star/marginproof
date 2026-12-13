@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { HistogramChart } from '@/components/MiniCharts';
 import { StateBadge } from '@/components/StateBadge';
 import { Toolbar } from '@/components/Toolbar';
-import { db } from '@/lib/data';
+import { db, serviceOptions } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,11 +15,6 @@ const STATES: { key: UserState | 'all'; label: string }[] = [
   { key: 'watch', label: '주의(마진율 <20%)' },
   { key: 'pending', label: '판정 보류' },
   { key: 'normal', label: '정상' },
-];
-const SERVICES = [
-  { key: '', label: '대고객 전체' },
-  { key: 'resume', label: '자소서 첨삭 AI' },
-  { key: 'chatbot', label: '고객상담 챗봇' },
 ];
 
 export default async function UsersPage({
@@ -33,6 +28,14 @@ export default async function UsersPage({
   const limit = Math.min(Number(sp.limit ?? 50) || 50, 5000);
   const d = await db();
   const ctx = await getCtx(d);
+  // 대고객 서비스만(사내 도구는 구독 매출이 없어 마진을 따지지 않는다)
+  const SERVICES = [
+    { key: '', label: '대고객 전체' },
+    ...(await serviceOptions(d))
+      .filter((o) => o.kind === 'customer')
+      .sort((a, b) => b.traces - a.traces)
+      .map((o) => ({ key: o.slug, label: o.name })),
+  ];
   const all = await getUserMargins(d, { service: service || undefined }, ctx);
   const filtered = await getUserMargins(d, { service: service || undefined, state }, ctx);
   const s = all.summary;
@@ -49,7 +52,7 @@ export default async function UsersPage({
 
   return (
     <>
-      <Toolbar section="적자 유저 관리" page="유저별 AI 기여마진" from={ctx.from} to={ctx.to} />
+      <Toolbar section="적자 유저 관리" page="유저별 AI 원가 차감 마진" from={ctx.from} to={ctx.to} />
       <div className="space-y-6 px-8 py-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           <div className="rounded-lg border border-line bg-white px-5 py-4">
@@ -89,7 +92,7 @@ export default async function UsersPage({
           <Card
             title={
               <span className="inline-flex items-center gap-2">
-                유저별 AI 기여마진율 분포{' '}
+                유저별 AI 원가 차감 마진율 분포{' '}
                 <InfoDot text="평균만 보면 안 보이는 꼬리. 0% 미만 구간(빨강)이 구독료보다 AI 원가를 더 쓰는 유저입니다." />
               </span>
             }
@@ -99,14 +102,14 @@ export default async function UsersPage({
               data={all.histogram}
               format="pct"
               lossBelowZero
-              label="유저별 AI 기여마진율 분포"
+              label="유저별 AI 원가 차감 마진율 분포"
             />
           </Card>
           <Card title="판정 규칙">
             <ul className="space-y-2 text-[13px] leading-relaxed text-muted">
               <li>
-                <b className="font-medium text-ink">AI 기여마진</b> = 월 구독료 − 월말 예상 AI 원가(누적 ×{' '}
-                {ctx.monthDays} ÷ {ctx.elapsedDays}). 인프라·인건비 제외
+                <b className="font-medium text-ink">AI 원가 차감 마진</b> = 월 구독료 − 월말 예상 AI 원가(누적
+                × {ctx.monthDays} ÷ {ctx.elapsedDays}). 인프라·인건비 제외
               </li>
               <li>
                 <b className="font-medium text-ink">적자</b>: 마진 &lt; 0 이{' '}
@@ -168,7 +171,7 @@ export default async function UsersPage({
                 <Th align="right">월 구독료</Th>
                 <Th align="right">이번 달 누적 원가</Th>
                 <Th align="right">월말 예상 원가</Th>
-                <Th align="right">AI 기여마진</Th>
+                <Th align="right">AI 원가 차감 마진</Th>
                 <Th align="right">사용량(누적 → 월 환산)</Th>
                 <Th align="center">적자 연속일</Th>
                 <Th>상태</Th>
@@ -176,6 +179,27 @@ export default async function UsersPage({
               </tr>
             </thead>
             <tbody>
+              {all.summary.users === 0 && (
+                <tr>
+                  <td colSpan={10} className="px-6 py-8 text-center text-[13px] text-muted">
+                    유료 구독이 없어 유저별 마진을 계산할 수 없습니다.{' '}
+                    {ctx.mode === 'workspace' ? (
+                      <>
+                        <Link
+                          href="/settings#subscriptions"
+                          className="font-medium text-accent hover:underline"
+                        >
+                          설정 → 구독 매출
+                        </Link>
+                        에서 구독 목록 CSV를 올리세요. SDK의 userId와 같은 유저가 이어지려면 같은 userSalt를
+                        쓰면 됩니다.
+                      </>
+                    ) : (
+                      '이 서비스에는 유료 구독이 없습니다.'
+                    )}
+                  </td>
+                </tr>
+              )}
               {filtered.rows.slice(0, limit).map((r) => (
                 <tr key={`${r.service}-${r.userRef}`} className="hover:bg-slate-50">
                   <Td>

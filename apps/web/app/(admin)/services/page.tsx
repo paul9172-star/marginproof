@@ -1,6 +1,7 @@
 import { getCtx, getServiceSummaries } from '@marginproof/db';
 import { Badge, num, ProgressBar, pct, unitWon, won } from '@marginproof/ui';
 import Link from 'next/link';
+import { PerCallBadge } from '@/components/PerCallBadge';
 import { Toolbar } from '@/components/Toolbar';
 import { db } from '@/lib/data';
 
@@ -31,17 +32,32 @@ export default async function ServicesPage() {
             </div>
             <div className="mt-5 grid grid-cols-2 gap-4">
               <div>
-                <div className="text-[12px] text-muted">건당 원가</div>
+                <div className="flex items-center gap-1.5 text-[12px] text-muted">
+                  건당 원가
+                  {s.perCallTraces > 0 && <PerCallBadge share={s.traces ? s.perCallTraces / s.traces : 1} />}
+                </div>
                 <div className="mt-1 text-[24px] font-bold tabular-nums">{unitWon(s.unitCostKrw)}</div>
               </div>
               <div>
                 <div className="text-[12px] text-muted">
-                  {s.marginPct === null ? '수락률' : 'AI 기여마진'}
+                  {s.marginPct === null
+                    ? s.kind === 'customer'
+                      ? 'AI 원가 차감 마진'
+                      : '수락률'
+                    : 'AI 원가 차감 마진'}
                 </div>
                 <div
                   className={`mt-1 text-[24px] font-bold tabular-nums ${s.marginPct !== null && s.marginPct < 0 ? 'text-loss' : 'text-positive'}`}
                 >
-                  {s.marginPct === null ? pct(s.acceptancePct, 0) : pct(s.marginPct)}
+                  {s.marginPct === null ? (
+                    s.kind === 'customer' ? (
+                      <span className="text-[14px] font-medium text-slate-500">매출 미등록</span>
+                    ) : (
+                      pct(s.acceptancePct, 0)
+                    )
+                  ) : (
+                    pct(s.marginPct)
+                  )}
                 </div>
               </div>
             </div>

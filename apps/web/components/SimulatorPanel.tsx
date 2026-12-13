@@ -18,9 +18,12 @@ const VERDICT: Record<string, { label: string; tone: 'positive' | 'warn' | 'loss
 
 export function SimulatorPanel({
   base,
+  until = '2026-12-31T15:00:00Z',
   applyEvent = 'mp:apply-rules',
 }: {
   base: SimulatorBase;
+  /** 강등 규칙 만료 시각(기준 월 말일) */
+  until?: string;
   applyEvent?: string;
 }) {
   const s = base.service;
@@ -258,7 +261,7 @@ export function SimulatorPanel({
           <Badge tone={v.tone}>{v.label}</Badge>
           {marginAfter !== null && (
             <span className="text-muted">
-              서비스 AI 기여마진 {pct(s.marginPct)} →{' '}
+              서비스 AI 원가 차감 마진 {pct(s.marginPct)} →{' '}
               <b className={cx('font-semibold', (marginAfterPct ?? 0) < 0 ? 'text-loss' : 'text-positive')}>
                 {pct(marginAfterPct)}
               </b>
@@ -291,7 +294,9 @@ export function SimulatorPanel({
       {s.kind === 'customer' && (
         <section className="rounded-lg border border-line bg-white">
           <header className="flex items-center justify-between px-6 pt-5 pb-4">
-            <h2 className="text-[17px] font-semibold text-ink">구독자별 AI 기여마진 및 자동 가드레일 현황</h2>
+            <h2 className="text-[17px] font-semibold text-ink">
+              구독자별 AI 원가 차감 마진 및 자동 가드레일 현황
+            </h2>
             <Link href={`/users?service=${s.slug}`} className="text-[12px] text-accent hover:underline">
               전체 {base.users.length.toLocaleString('ko-KR')}명 보기 →
             </Link>
@@ -302,7 +307,7 @@ export function SimulatorPanel({
                 <Th>유저 / 플랜</Th>
                 <Th align="right">월 구독료</Th>
                 <Th align="right">이번 달 AI 원가(월말 예상)</Th>
-                <Th align="right">AI 기여마진</Th>
+                <Th align="right">AI 원가 차감 마진</Th>
                 <Th align="center">상태</Th>
                 <Th align="right">강등 후 마진</Th>
                 <Th>자동 강등 규칙</Th>
@@ -388,6 +393,7 @@ export function SimulatorPanel({
           budgetKrw={s.budgetKrw ?? 0}
           usdKrw={base.usdKrw}
           users={selected.map((u) => ({ ref: u.userRef, short: u.shortId }))}
+          until={until}
         />
       )}
     </div>
@@ -405,11 +411,12 @@ function RulesDrawer(p: {
   budgetKrw: number;
   usdKrw: number;
   users: { ref: string; short: string }[];
+  until: string;
 }) {
   const [tab, setTab] = useState<'litellm' | 'webhook' | 'notice'>('litellm');
   const [copied, setCopied] = useState(false);
   const env = p.provider === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
-  const until = '2026-12-31T15:00:00Z';
+  const until = p.until;
   const maxBudgetUsd = Math.round((p.budgetKrw / p.usdKrw) * 100) / 100;
   const yaml = `# Marginproof guardrail export — ${p.serviceName} (${p.service})
 # 적용 방식: 설정 발급 — Marginproof는 요청 경로에 끼지 않습니다. 이 파일을 LiteLLM 프록시에 넣어 쓰세요.

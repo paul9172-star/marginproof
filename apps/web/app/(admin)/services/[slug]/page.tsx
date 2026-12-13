@@ -20,7 +20,7 @@ import { notFound } from 'next/navigation';
 import { HistogramChart, UnitTrendChart } from '@/components/MiniCharts';
 import { RoiCard } from '@/components/RoiCard';
 import { Toolbar } from '@/components/Toolbar';
-import { db, SERVICE_OPTIONS } from '@/lib/data';
+import { db, serviceOptions } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +30,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const ctx = await getCtx(d);
   const detail = await getServiceDetail(d, slug, ctx);
   if (!detail) notFound();
+  const options = await serviceOptions(d);
   const roi = detail.service.kind === 'internal' ? await getRoi(d, slug, ctx) : null;
   const { service: s, unit, steps, leak, modelMix, trend, distribution, samples } = detail;
   const topStep = [...steps].sort((a, b) => b.share - a.share)[0];
@@ -44,7 +45,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         to={ctx.to}
         extra={
           <div className="hidden items-center rounded-lg border border-line p-0.5 2xl:flex">
-            {SERVICE_OPTIONS.map((o) => (
+            {options.map((o) => (
               <Link
                 key={o.slug}
                 href={`/services/${o.slug}`}
@@ -94,6 +95,19 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
             </span>
           }
         >
+          {s.perCallTraces > 0 && (
+            <p
+              role="note"
+              className="mb-5 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[12px] leading-relaxed text-amber-900"
+            >
+              <b className="font-semibold">호출 기준 포함</b> — 이번 기간 업무 {num(s.traces)}건 중{' '}
+              {num(s.perCallTraces)}건은 trace_id 없는 CSV에서 와서 호출 1건을 업무 1건으로 셌습니다. 한
+              업무에 AI를 여러 번 부른다면 실제 업무 1건 원가는 아래보다 높습니다.{' '}
+              <a href="/settings#check" className="font-semibold underline underline-offset-2">
+                연동 확인
+              </a>
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-6 md:grid-cols-4">
             {[
               { k: '평균', v: unit.avgKrw, sub: '총원가 ÷ 업무 수' },

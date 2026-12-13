@@ -10,7 +10,13 @@ const nextConfig: NextConfig = {
   // URL.pathname은 한글 경로를 %인코딩한 채로 돌려준다 → fileURLToPath로 실제 경로로 변환
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
   outputFileTracingIncludes: {
-    '/**': ['../../.data/marginproof.db', '../../pnpm-workspace.yaml'],
+    '/**': [
+      '../../.data/marginproof.db',
+      '../../pnpm-workspace.yaml',
+      '../../packages/db/sql/**',
+      '../../docs/INTEGRATION.md',
+      '../../docs/MY-DATA.md',
+    ],
   },
   typedRoutes: false,
 };

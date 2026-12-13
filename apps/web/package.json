@@ -20,6 +20,7 @@
     "@marginproof/pr-bot": "workspace:*",
     "@marginproof/ui": "workspace:*",
     "lucide-react": "^1.89.0",
+    "marked": "^15.0.12",
     "next": "^16.5.1",
     "pretendard": "1.3.9",
     "react": "^19.2.0",

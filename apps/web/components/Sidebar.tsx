@@ -2,19 +2,23 @@
 
 import { cx } from '@marginproof/ui';
 import {
+  BookOpen,
   ChartNoAxesColumn,
   ChevronsLeft,
   ChevronsRight,
   Code,
+  Database,
+  FlaskConical,
   Layers,
   LayoutGrid,
+  Settings,
   ShieldCheck,
   TrendingUp,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
 
 const MENU: { href: string; label: string; icon: typeof LayoutGrid; tag?: string }[] = [
   { href: '/overview', label: '전사 종합', icon: LayoutGrid },
@@ -23,14 +27,36 @@ const MENU: { href: string; label: string; icon: typeof LayoutGrid; tag?: string
   { href: '/simulator', label: '절감 시뮬레이터', icon: TrendingUp },
   { href: '/pr', label: 'PR 원가 감시', icon: Code },
   { href: '/budget', label: '예산·가드레일', icon: ShieldCheck },
+  { href: '/guide', label: '연동 가이드', icon: BookOpen },
+  { href: '/settings', label: '설정', icon: Settings },
 ];
+
+export interface SidebarInfo {
+  mode: 'demo' | 'workspace';
+  company: string;
+  /** 사이드바 아래 카드 둘째 줄 */
+  caption: string;
+}
 
 /**
  * 접힘 상태: null = 자동(1024px 미만이면 접힘, CSS만으로 처리 → 깜빡임·하이드레이션 차이 없음),
  * true/false = 사용자가 버튼으로 고른 값.
  */
-export function Sidebar() {
+export function Sidebar({ info }: { info: SidebarInfo }) {
   const path = usePathname();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const switchTo = (mode: 'demo' | 'workspace') => {
+    if (mode === info.mode) return;
+    start(async () => {
+      await fetch('/api/v1/workspace/mode', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      router.refresh();
+    });
+  };
   const [collapsed, setCollapsed] = useState<boolean | null>(null);
   // 펼쳤을 때만 보이는 요소: 자동이면 lg 이상에서만
   const wide = collapsed === null ? 'hidden lg:block' : collapsed ? 'hidden' : 'block';
@@ -47,7 +73,46 @@ export function Sidebar() {
         <ChartNoAxesColumn className="size-5 shrink-0 text-ink" strokeWidth={2} aria-hidden />
         <span className={cx('text-[17px] font-bold tracking-tight text-ink', wideInline)}>Marginproof</span>
       </Link>
-      <nav className="mt-2 flex flex-1 flex-col gap-1 px-3" aria-label="주 메뉴">
+      <div className="px-3">
+        <fieldset className={cx('m-0 min-w-0 border-0 p-0', wide)} aria-label="볼 데이터">
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-line bg-white p-0.5">
+            {(
+              [
+                ['demo', '데모', FlaskConical],
+                ['workspace', '내 데이터', Database],
+              ] as const
+            ).map(([m, label, Icon]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={info.mode === m}
+                disabled={pending}
+                onClick={() => switchTo(m)}
+                className={cx(
+                  'inline-flex h-8 items-center justify-center gap-1.5 rounded-md text-[12px] transition-colors disabled:opacity-60',
+                  info.mode === m ? 'bg-ink font-semibold text-white' : 'text-slate-600 hover:bg-slate-100',
+                )}
+              >
+                <Icon className="size-3.5" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <button
+          type="button"
+          title={info.mode === 'demo' ? '내 데이터로 전환' : '데모로 전환'}
+          aria-label={info.mode === 'demo' ? '내 데이터로 전환' : '데모로 전환'}
+          onClick={() => switchTo(info.mode === 'demo' ? 'workspace' : 'demo')}
+          className={cx(
+            'h-9 w-full items-center justify-center rounded-lg border border-line text-slate-600 hover:bg-slate-100',
+            collapsed === null ? 'flex lg:hidden' : collapsed ? 'flex' : 'hidden',
+          )}
+        >
+          {info.mode === 'demo' ? <FlaskConical className="size-4" /> : <Database className="size-4" />}
+        </button>
+      </div>
+      <nav className="mt-3 flex flex-1 flex-col gap-1 px-3" aria-label="주 메뉴">
         {MENU.map((m) => {
           const active = path === m.href || path.startsWith(`${m.href}/`);
           const Icon = m.icon;
@@ -82,8 +147,10 @@ export function Sidebar() {
             wide,
           )}
         >
-          <div className="font-semibold text-ink">데모 · 하루마켓(가상)</div>
-          seed 42 · 2026년 12월 10일 기준
+          <div className="truncate font-semibold text-ink">
+            {info.mode === 'demo' ? `데모 · ${info.company}(가상)` : info.company}
+          </div>
+          {info.caption}
         </div>
         <button
           type="button"

@@ -30,7 +30,7 @@ const COL_LABEL: Record<CanonicalColumn, string> = {
   is_retry: '재시도 여부',
 };
 
-export function CsvImport() {
+export function CsvImport({ mode = 'demo' }: { mode?: 'demo' | 'workspace' }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +39,44 @@ export function CsvImport() {
   const [drag, setDrag] = useState(false);
   const [adapter, setAdapter] = useState<CsvAdapter | ''>('');
   const input = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ ok: boolean; text: string } | null>(null);
+
+  /** 화면에서 확인한 매핑·어댑터 그대로 내 워크스페이스에 저장 */
+  async function save() {
+    if (!file) return;
+    setSaving(true);
+    setSaved(null);
+    const fd = new FormData();
+    fd.append('file', file);
+    if (Object.keys(mapping).length) fd.append('mapping', JSON.stringify(mapping));
+    if (adapter) fd.append('adapter', adapter);
+    const r = await fetch('/api/v1/workspace/usage', { method: 'POST', body: fd });
+    const j = (await r.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+      tasks?: number;
+      services?: string[];
+      period?: { from: string; to: string } | null;
+      droppedUserRefs?: number;
+      unpricedCalls?: number;
+    };
+    setSaving(false);
+    if (!r.ok || !j.ok) {
+      setSaved({ ok: false, text: j.error ?? '저장하지 못했습니다' });
+      return;
+    }
+    const notes = [
+      j.droppedUserRefs ? `64자 해시가 아닌 user_ref ${num(j.droppedUserRefs)}건은 저장하지 않음` : '',
+      j.unpricedCalls
+        ? `단가 미등록 ${num(j.unpricedCalls)}건 — 설정 → 단가표에서 모델을 추가한 뒤 「비용 다시 계산」`
+        : '',
+    ].filter(Boolean);
+    setSaved({
+      ok: true,
+      text: `${res?.hasTraceId ? '' : '호출 기준 · '}업무 ${num(j.tasks ?? 0)}건 저장(${j.period?.from} ~ ${j.period?.to}) · 서비스 ${j.services?.join(', ')}${notes.length ? ` · ${notes.join(' · ')}` : ''}`,
+    });
+  }
 
   async function analyze(f: File, map?: ColumnMap, forceAdapter?: CsvAdapter | '') {
     setBusy(true);
@@ -218,6 +256,65 @@ export function CsvImport() {
             )}
           </div>
 
+          {res.missingRequired.length === 0 && !res.hasTraceId && res.requestCountKnown && (
+            <div
+              role="note"
+              className="rounded-lg border border-amber-200 bg-amber-50/70 px-5 py-3 text-[13px] leading-relaxed text-amber-900"
+            >
+              <b className="font-semibold">이 파일은 '호출 1건 = 업무 1건'으로 셉니다.</b> trace_id(업무 묶음)
+              컬럼이 없어서 여러 번 호출한 업무를 하나로 묶을 수 없습니다. 아래 「업무」는 사실상 호출 수이고,
+              「건당 원가」는 호출 1건 원가입니다. 한 업무에 AI를 여러 번 부르는 기능이면 실제 업무 1건 원가는
+              이보다 높습니다 — 정확한 값은{' '}
+              <a
+                href="/guide#3-4-여러-번-호출-업무-1건-가장-중요"
+                className="font-semibold underline underline-offset-2"
+              >
+                SDK·수집 API로 traceId
+              </a>
+              를 보내면 나옵니다. 저장한 뒤에도 서비스 화면에 「호출 기준」 표시가 붙습니다.
+            </div>
+          )}
+
+          {res.missingRequired.length === 0 && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas px-5 py-3 text-[13px]">
+              {mode === 'workspace' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={save}
+                    disabled={saving || !file || !res.requestCountKnown}
+                    className="inline-flex h-9 items-center rounded-lg bg-ink px-4 text-[13px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {saving ? '저장 중…' : '내 워크스페이스에 저장'}
+                  </button>
+                  <span className="text-muted">
+                    {res.requestCountKnown
+                      ? '저장하면 전사 종합·서비스·적자 유저 화면에 반영됩니다. 같은 파일은 두 번 저장되지 않고, 설정 → CSV 기록에서 되돌릴 수 있습니다.'
+                      : '합계 파일인데 요청 수 컬럼이 없어 저장할 수 없습니다(업무 1건 원가를 계산할 수 없음). 매핑에서 요청 수를 고르세요.'}
+                  </span>
+                  {saved && (
+                    <span className={saved.ok ? 'w-full text-positive' : 'w-full text-loss'}>
+                      {saved.text}
+                      {saved.ok && (
+                        <>
+                          {' '}
+                          <a href="/overview" className="font-semibold underline underline-offset-2">
+                            전사 종합 보기
+                          </a>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-muted">
+                  지금은 분석만 했고 저장하지 않았습니다. 왼쪽 위에서 「내 데이터」로 전환하면 이 결과를 내
+                  워크스페이스에 저장할 수 있습니다.
+                </span>
+              )}
+            </div>
+          )}
+
           {res.missingRequired.length > 0 ? (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-5 py-4 text-[13px] text-amber-800">
               필수 컬럼을 찾지 못했습니다: {res.missingRequired.map((c) => COL_LABEL[c]).join(', ')}. 아래
@@ -301,9 +398,9 @@ export function CsvImport() {
                   <thead>
                     <tr>
                       <Th>서비스</Th>
-                      <Th align="right">업무(trace)</Th>
+                      <Th align="right">{res.hasTraceId ? '업무(trace)' : '업무(=호출)'}</Th>
                       <Th align="right">호출</Th>
-                      <Th align="right">건당 원가</Th>
+                      <Th align="right">{res.hasTraceId ? '건당 원가' : '호출 1건 원가'}</Th>
                       <Th align="right">비용</Th>
                       <Th align="right">비중</Th>
                     </tr>

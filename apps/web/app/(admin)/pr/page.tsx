@@ -18,7 +18,7 @@ import {
 } from '@marginproof/ui';
 import { PrPlayground } from '@/components/PrPlayground';
 import { Toolbar } from '@/components/Toolbar';
-import { db, SERVICE_OPTIONS } from '@/lib/data';
+import { db, serviceOptions } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +61,12 @@ export default async function PrPage() {
   const { rows, calibration } = await getPrChecks(d, ctx);
   const warned = rows.filter((r) => r.gate === 'warn' || r.gate === 'block').length;
   const monthly = rows.reduce((a, r) => a + r.monthlyDeltaKrw, 0);
-  const samples = loadSamples();
+  const options = await serviceOptions(d);
+  // 예시 diff는 데모 서비스 기준 — 내 워크스페이스면 업무가 가장 많은 서비스로 돌린다
+  const fallback = [...options].sort((a, b) => b.traces - a.traces)[0]?.slug;
+  const samples = loadSamples().map((x) =>
+    options.some((o) => o.slug === x.service) || !fallback ? x : { ...x, service: fallback },
+  );
   return (
     <>
       <Toolbar section="PR 원가 감시" page="예측·보정" from={ctx.from} to={ctx.to} />
@@ -132,7 +137,7 @@ export default async function PrPage() {
                     </details>
                   </Td>
                   <Td className="text-slate-600">
-                    {SERVICE_OPTIONS.find((s) => s.slug === r.service)?.name ?? r.service}
+                    {options.find((s) => s.slug === r.service)?.name ?? r.service}
                   </Td>
                   <Td align="right">
                     {unitWon(r.baseUnitKrw)} → {unitWon(r.headUnitKrw)}
@@ -197,7 +202,14 @@ export default async function PrPage() {
             </span>
           }
         >
-          <PrPlayground services={[...SERVICE_OPTIONS]} samples={samples} />
+          {options.length > 0 ? (
+            <PrPlayground services={options.map((o) => ({ slug: o.slug, name: o.name }))} samples={samples} />
+          ) : (
+            <p className="text-[13px] text-muted">
+              서비스가 없습니다. 설정에서 서비스를 등록하거나 SDK·CSV로 사용량을 넣으면, 그 서비스의 실측
+              프로파일로 PR 원가를 예측합니다.
+            </p>
+          )}
         </Card>
 
         <Note>

@@ -9,10 +9,16 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   const u = new URL(req.url);
   const format = u.searchParams.get('format') ?? 'litellm';
-  const slug = u.searchParams.get('service') ?? 'resume';
   const d = await db();
   const ctx = await getCtx(d);
-  const s = (await getServiceSummaries(d, ctx)).find((x) => x.slug === slug);
+  const all = await getServiceSummaries(d, ctx);
+  const slug =
+    u.searchParams.get('service') ??
+    (all.some((x) => x.slug === 'resume') ? 'resume' : (all.find((x) => x.downgradeModel)?.slug ?? ''));
+  // 기준 월 말일 24:00 KST
+  const [yy, mm] = ctx.month.split('-').map(Number) as [number, number];
+  const until = new Date(Date.UTC(yy, mm, 1) - 9 * 3600_000).toISOString().replace('.000Z', 'Z');
+  const s = all.find((x) => x.slug === slug);
   if (!s?.downgradeModel) return NextResponse.json({ error: 'service not found' }, { status: 404 });
   const provider = s.model.startsWith('claude') ? 'anthropic' : 'openai';
   const env = provider === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
@@ -24,7 +30,7 @@ export async function GET(req: Request) {
         scope: { service: slug, user_ref: x.userRef },
         from: s.model,
         to: s.downgradeModel,
-        until: '2026-12-31T15:00:00Z',
+        until,
         reason: 'margin<0 for 3d',
       })),
     );

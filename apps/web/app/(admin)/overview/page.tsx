@@ -14,6 +14,7 @@ import {
   won,
 } from '@marginproof/ui';
 import { DailyCostChart } from '@/components/DailyCostChart';
+import { PerCallBadge } from '@/components/PerCallBadge';
 import { RowLink } from '@/components/RowLink';
 import { Toolbar } from '@/components/Toolbar';
 import { db } from '@/lib/data';
@@ -50,11 +51,17 @@ export default async function OverviewPage() {
             }
             sub={
               <>
-                예산 {won(k.budgetKrw)} 대비{' '}
-                <span className="font-semibold text-accent">{pct(k.projectedBurnPct)}</span>
-                <span className="text-slate-500"> (예상 소진율)</span>
+                {k.budgetKrw ? (
+                  <>
+                    예산 {won(k.budgetKrw)} 대비{' '}
+                    <span className="font-semibold text-accent">{pct(k.projectedBurnPct)}</span>
+                    <span className="text-slate-500"> (예상 소진율)</span>
+                  </>
+                ) : (
+                  <span className="text-slate-500">전사 예산 미설정(설정 → 워크스페이스)</span>
+                )}
                 {k.forecastTrend && (
-                  <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+                  <span className="ml-1.5 inline-block rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-amber-700">
                     {k.forecastTrend === 'up' ? '↑ 증가 추세' : '↓ 감소 추세'}
                   </span>
                 )}
@@ -63,11 +70,17 @@ export default async function OverviewPage() {
             href="/budget"
           />
           <KpiCard
-            label="전사 평균 AI 기여마진"
+            label="전사 평균 AI 원가 차감 마진"
             value={pct(k.aiMarginPct)}
             tone={k.aiMarginPct !== null && k.aiMarginPct < 0 ? 'loss' : 'positive'}
-            hint="(Σ구독 매출 − ΣAI 변동원가 월말 예상) ÷ Σ구독 매출. 대고객 서비스만 포함. 인프라·인건비·결제수수료 제외 — 총마진이 아닙니다."
-            sub={<>매출 {won(k.customerRevenueKrw)} · 변동원가 기준</>}
+            hint="구독 매출에서 AI 비용(월말 예상)만 뺀 뒤 남는 비율. 매출 100원에 AI 비용이 39원이면 61%. 서버비·인건비·결제수수료는 빼지 않아 실제 이익률보다 높게 나옵니다. 대고객 서비스만 포함."
+            sub={
+              k.customerRevenueKrw > 0 ? (
+                <>매출 {won(k.customerRevenueKrw)} · 변동원가 기준</>
+              ) : (
+                <span className="text-slate-500">구독 매출 미등록(설정 → 구독 매출)</span>
+              )
+            }
             href="#services"
           />
           <KpiCard
@@ -75,9 +88,13 @@ export default async function OverviewPage() {
             value={`${num(k.deficitUsers)}명`}
             hint="월말 예상 AI 원가가 구독료를 넘고, 그 상태가 3일 연속이며, 최소 표본(30일 환산 20콜·₩1,000)과 가입 7일 유예를 통과한 유저."
             sub={
-              <span className="text-loss">
-                강등 시 {num(k.recoverableUsers)}명 흑자 전환 · 판정 보류 {num(k.pendingUsers)}명 별도
-              </span>
+              k.customerRevenueKrw > 0 ? (
+                <span className={k.deficitUsers > 0 ? 'text-loss' : 'text-slate-500'}>
+                  강등 시 {num(k.recoverableUsers)}명 흑자 전환 · 판정 보류 {num(k.pendingUsers)}명 별도
+                </span>
+              ) : (
+                <span className="text-slate-500">구독 매출을 넣으면 유저별로 판정합니다</span>
+              )
             }
             href="/users?state=deficit"
           />
@@ -105,7 +122,7 @@ export default async function OverviewPage() {
                 <Th align="right">건당 원가</Th>
                 <Th align="right">월 누적 비용 ({range})</Th>
                 <Th align="right">월말 예상</Th>
-                <Th align="right">AI 기여마진 / 수락률</Th>
+                <Th align="right">AI 원가 차감 마진 / 수락률</Th>
                 <Th className="w-[220px]">예상 소진율</Th>
               </tr>
             </thead>
@@ -121,6 +138,9 @@ export default async function OverviewPage() {
                     <span title={`정확값 ${exactWon(s.unitCostKrw)} (업무 ${num(s.traces)}건 평균)`}>
                       {unitWon(s.unitCostKrw)}
                     </span>
+                    {s.perCallTraces > 0 && (
+                      <PerCallBadge share={s.traces ? s.perCallTraces / s.traces : 1} className="ml-1.5" />
+                    )}
                   </Td>
                   <Td align="right">{won(s.monthCostKrw)}</Td>
                   <Td align="right" className="text-slate-600">
@@ -128,7 +148,11 @@ export default async function OverviewPage() {
                   </Td>
                   <Td align="right">
                     {s.marginPct === null ? (
-                      <span className="text-slate-600">수락률 {pct(s.acceptancePct, 0)}</span>
+                      s.kind === 'customer' ? (
+                        <span className="text-slate-500">매출 미등록</span>
+                      ) : (
+                        <span className="text-slate-600">수락률 {pct(s.acceptancePct, 0)}</span>
+                      )
                     ) : s.marginPct < 0 ? (
                       <Badge tone="loss">▼ {pct(s.marginPct)}</Badge>
                     ) : (
