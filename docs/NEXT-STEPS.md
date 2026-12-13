@@ -14,7 +14,7 @@
 cd marginproof   # 저장소 폴더
 pnpm install                  # pg 패키지가 새로 들어옴
 pnpm db:reset                 # DB 구조가 바뀌어서 필요(services.sort_order)
-pnpm test                     # 158개 통과해야 함
+pnpm test                     # 185개 통과해야 함
 pnpm --filter @marginproof/web e2e                                 # 9개
 pnpm dev
 ```
@@ -52,7 +52,7 @@ DATABASE_URL='<Session pooler 5432 주소>' pnpm db:reset:pg
 ## 배포 전에 권하는 것(계정 없이 제가 할 수 있음)
 
 - **관리 화면 쓰기 보호**: 지금은 로그인이 없어 공개 주소를 아는 누구나 규칙을 바꿀 수 있습니다. 공개 데모는 읽기 전용 + 관리자 토큰이 있을 때만 저장.
-- **운영 ingest 키**: 고정 개발 키(`mp_local_dev`) 대신 테넌트별 해시 키.
+- ~~**운영 ingest 키**~~ → 완료: 설정 → API 키에서 발급(해시 저장, 폐기 가능). 개발용 고정 키는 `MARGINPROOF_INGEST_KEY`를 설정했을 때만.
 - **호출 횟수 제한 공유 저장소**(Upstash Redis — 계정 필요): 지금은 서버 메모리라 인스턴스마다 따로 셉니다(`docs/QUALITY.md` 4절).
 
 ## 제가 이어서 할 수 있는 것(계정 없이)

@@ -83,6 +83,10 @@ vercel.com → Add New → Project → GitHub `marginproof` 가져오기.
 4. 첫 요청이 느리면(콜드 스타트 1~2초) 정상. 계속 느리면 함수 리전이 `icn1`인지(Deployments → Functions) 확인.
 5. Supabase 무료 플랜은 7일간 요청이 없으면 프로젝트가 일시 정지됩니다. 대시보드에서 Restore 하면 데이터는 그대로입니다.
 
+## 내 워크스페이스(실데이터)
+
+배포 환경에서는 「내 데이터」가 `DATABASE_URL`(PostgreSQL)이 있을 때만 동작합니다 — 데모와 같은 DB에 테넌트 `workspace`로 저장됩니다. **로그인이 없는 지금은 공개 주소에 올리면 누구나 설정을 바꿀 수 있으니**, 로그인을 붙이기 전에는 내부망이나 로컬에서만 쓰세요. 자세한 사용법: [`MY-DATA.md`](MY-DATA.md)
+
 ## A안 — DB 없이 SQLite 동봉(읽기 전용)
 
 `DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 86MB)을 만들어 함수에 함께 싣고, Vercel에서는 읽기 전용으로 엽니다. 화면은 다 보이지만 저장 기능은 실패합니다. Supabase 연결 전 임시 공개용으로만 쓰세요.
@@ -102,12 +106,12 @@ pnpm start          # 3000 포트
 
 ## 환경 변수
 
-| 이름                      | 기본값                               | 설명                                               |
-| ------------------------- | ------------------------------------ | -------------------------------------------------- |
-| `DATABASE_URL`            | (없음 → SQLite)                      | PostgreSQL 연결 문자열. 있으면 PG 사용             |
-| `MARGINPROOF_PG_POOL`     | `5`                                  | 프로세스(함수)당 PG 연결 수                        |
-| `MARGINPROOF_DB_PATH`     | `<저장소 루트>/.data/marginproof.db` | SQLite 파일 위치                                   |
-| `MARGINPROOF_DB_READONLY` | (Vercel이면 자동 1)                  | SQLite를 읽기 전용으로 열기(PG에는 영향 없음)      |
-| `MARGINPROOF_INGEST_KEY`  | `mp_local_dev`                       | ingest API 키(운영은 테넌트별 해시 키 — 다음 단계) |
-| `GITHUB_APP_ID` 외 2개    | (없음 → 웹훅 501)                    | PR 봇. [`PR-BOT.md`](PR-BOT.md)                    |
-| `USD_KRW`                 | 1380                                 | 문서용. 데모 환율은 시드의 `fx_rates`가 기준       |
+| 이름                      | 기본값                               | 설명                                                       |
+| ------------------------- | ------------------------------------ | ---------------------------------------------------------- |
+| `DATABASE_URL`            | (없음 → SQLite)                      | PostgreSQL 연결 문자열. 있으면 PG 사용                     |
+| `MARGINPROOF_PG_POOL`     | `5`                                  | 프로세스(함수)당 PG 연결 수                                |
+| `MARGINPROOF_DB_PATH`     | `<저장소 루트>/.data/marginproof.db` | SQLite 파일 위치                                           |
+| `MARGINPROOF_DB_READONLY` | (Vercel이면 자동 1)                  | SQLite를 읽기 전용으로 열기(PG에는 영향 없음)              |
+| `MARGINPROOF_INGEST_KEY`  | (없음)                               | 개발·시험용 고정 수집 키(sandbox). 운영 키는 설정 → API 키 |
+| `GITHUB_APP_ID` 외 2개    | (없음 → 웹훅 501)                    | PR 봇. [`PR-BOT.md`](PR-BOT.md)                            |
+| `USD_KRW`                 | 1380                                 | 문서용. 데모 환율은 시드의 `fx_rates`가 기준               |
