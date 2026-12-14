@@ -9,7 +9,7 @@ DB는 두 가지 방식 중 하나로 돌아갑니다. 코드는 같고 `DATABAS
 | A. SQLite 파일 동봉 | DB 없이 데모만 먼저 띄울 때            | △ (방문자별 임시 복사본, 2시간 뒤 초기화)       |
 | B. Supabase(서울)   | 정식 배포 — **권장, 이번에 정한 방식** | ✓                                               |
 
-> ⚠️ 로컬에서 PostgreSQL 16으로 골든 테스트 25개와 e2e 9개를 모두 통과시켰지만, 실제 Supabase·Vercel 계정으로 배포해 보지는 않았습니다. 첫 배포 때 맨 아래 "확인 포인트"를 꼭 점검하세요.
+> ⚠️ 로컬에서 PostgreSQL 16으로 골든 테스트 25개와 e2e 9개를 모두 통과했습니다. **A안(SQLite 동봉)은 https://marginproof.vercel.app 로 이미 배포해 둔 데모**이고, **B안(Supabase PostgreSQL)은 아직 실제 계정으로 배포해 보지 않았습니다.** B안 첫 배포 때 맨 아래 "확인 포인트"를 꼭 점검하세요.
 
 ## 1) GitHub에 올리기
 
@@ -87,9 +87,9 @@ vercel.com → Add New → Project → GitHub `marginproof` 가져오기.
 
 배포 환경에서는 「내 데이터」가 `DATABASE_URL`(PostgreSQL)이 있을 때만 동작합니다 — 데모와 같은 DB에 테넌트 `workspace`로 저장됩니다. 공개 주소에서는 환경 변수 `ADMIN_PASSWORD`를 설정하세요. 설정하면 설정 변경과 「내 데이터」 화면·API는 `/login` 로그인이 필요하고, 공개 데모 열람은 그대로 가능합니다. 설정하지 않으면 인증 없이 동작하므로 내부망이나 로컬에서만 쓰세요. 자세한 사용법: [`MY-DATA.md`](MY-DATA.md)
 
-## A안 — DB 없이 SQLite 동봉(데모 임시 복사본) · 배포 직전 상태
+## A안 — DB 없이 SQLite 동봉(데모 임시 복사본) · 배포 완료
 
-`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 92MB, 2026-12-14 로컬 빌드 실측)을 만들어 함수에 함께 싣고(`apps/web/next.config.ts`의 `outputFileTracingIncludes`), Vercel에서는 읽기 전용으로 엽니다(`VERCEL` 환경변수 감지). 화면·판단 API(`/api/v1/guardrails/check`)가 동작하고, 저장·post-call 보고는 방문자 세션 쿠키(`mp_demo`)별 임시 복사본(`/tmp`)에만 반영됩니다 — 첫 쓰기 때 원본을 복사하고, 2시간 TTL·인스턴스당 최대 4개로 정리하며, 서버리스 인스턴스가 바뀌면 초기화될 수 있습니다. 끄려면 `MARGINPROOF_DEMO_OVERLAY=0`(기존 읽기 전용 동작). 로컬에서 `VERCEL=1`로 읽기 전용 동작(overview 200, check 429, report persisted:false)까지 확인했고, **실제 Vercel 배포는 아직 하지 않았습니다.**
+`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 92MB, 2026-12-14 로컬 빌드 실측)을 만들어 함수에 함께 싣고(`apps/web/next.config.ts`의 `outputFileTracingIncludes`), Vercel에서는 읽기 전용으로 엽니다(`VERCEL` 환경변수 감지). 화면·판단 API(`/api/v1/guardrails/check`)가 동작하고, 저장·post-call 보고는 방문자 세션 쿠키(`mp_demo`)별 임시 복사본(`/tmp`)에만 반영됩니다 — 첫 쓰기 때 원본을 복사하고, 2시간 TTL·인스턴스당 최대 4개로 정리하며, 서버리스 인스턴스가 바뀌면 초기화될 수 있습니다. 끄려면 `MARGINPROOF_DEMO_OVERLAY=0`(기존 읽기 전용 동작). 로컬에서 `VERCEL=1`로 읽기 전용 동작(overview 200, check 429, report persisted:false)까지 확인했고, **지금은 A안으로 https://marginproof.vercel.app 에 배포되어 있습니다.** B안(Supabase PostgreSQL)은 아직 실제 계정으로 배포해 보지 않았습니다.
 
 사용자가 Vercel에서 해야 할 정확한 단계:
 
