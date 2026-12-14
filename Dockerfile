@@ -1,7 +1,8 @@
 # Marginproof — Docker 원클릭 실행용 이미지
 #   docker compose up  →  http://localhost:3000 (가상 데모 데이터, seed=42)
 # 정직 표기: 데모 SQLite를 이미지에 포함한다. 실데이터(내 워크스페이스)는
-# 컨테이너 볼륨(.data)에 저장되며, 공개 배포용 인증은 아직 없다(README 한계 참고).
+# 컨테이너 볼륨(.data)에 저장된다. 공개 주소에는 ADMIN_PASSWORD 환경 변수로
+# 관리자 인증을 켜세요(README 「관리자 인증」).
 FROM node:20-bookworm-slim AS base
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 WORKDIR /app

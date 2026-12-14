@@ -8,6 +8,9 @@ services:
     environment:
       # 데모 모드 표시. 실제 LLM API 키는 필요 없습니다.
       NEXT_PUBLIC_DEMO_MODE: "true"
+      # 공개 주소에 올릴 때 .env(또는 셸 환경 변수)에 ADMIN_PASSWORD를 넣으면 관리자 인증이 켜집니다.
+      # 비워 두면 로컬 개발처럼 인증 없이 동작합니다.
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
       # 내 워크스페이스(실데이터) 파일이 컨테이너를 지워도 남도록
       - marginproof-data:/app/.data
