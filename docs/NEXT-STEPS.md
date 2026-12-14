@@ -14,7 +14,7 @@
 cd marginproof   # 저장소 폴더
 pnpm install                  # pg 패키지가 새로 들어옴
 pnpm db:reset                 # DB 구조가 바뀌어서 필요(services.sort_order)
-pnpm test                     # 219개 통과해야 함
+pnpm test                     # 185개 통과해야 함
 pnpm --filter @marginproof/web e2e                                 # 9개
 pnpm dev
 ```
@@ -53,7 +53,7 @@ DATABASE_URL='<Session pooler 5432 주소>' pnpm db:reset:pg
 
 - **관리 화면 쓰기 보호**: 지금은 로그인이 없어 공개 주소를 아는 누구나 규칙을 바꿀 수 있습니다. 공개 데모는 읽기 전용 + 관리자 토큰이 있을 때만 저장.
 - ~~**운영 ingest 키**~~ → 완료: 설정 → API 키에서 발급(해시 저장, 폐기 가능). 개발용 고정 키는 `MARGINPROOF_INGEST_KEY`를 설정했을 때만.
-- **호출 횟수 제한 공유 저장소**(Upstash Redis — 계정 필요): 지금은 서버 메모리라 인스턴스마다 따로 셉니다(`docs/QUALITY.md` 4절).
+- ~~**호출 횟수 제한 공유 저장소**~~ → 완료: PostgreSQL 배포에서는 DB 카운터(`rate_limits`)로 인스턴스 사이 한도를 공유합니다. 새 서비스(Upstash 등)는 추가하지 않았습니다.
 
 ## 제가 이어서 할 수 있는 것(계정 없이)
 

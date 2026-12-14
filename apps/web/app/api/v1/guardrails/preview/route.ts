@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const denied = requireSameOrigin(req);
   if (denied) return denied;
   // 편집기가 입력할 때마다 부르므로 넉넉하게
-  const limited = rateLimit('preview', clientIp(req), LIMITS.write.perMinute * 5);
+  const limited = await rateLimit('preview', clientIp(req), LIMITS.write.perMinute * 5);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.write.maxBytes);
   if (!read.ok) return read.res;

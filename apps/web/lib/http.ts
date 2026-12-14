@@ -1,8 +1,9 @@
 /**
  * API 보호 도구 — 본문 크기 제한 · 호출 횟수 제한 · API 키 비교.
  *
- * 호출 횟수 제한은 서버 프로세스(서버리스 함수 인스턴스) 메모리에 센다. 인스턴스가 여러 개면 각자 세므로
- * "최소한의 방어"다. 실고객 트래픽이 붙으면 Upstash Redis 같은 공유 저장소로 옮긴다(docs/NEXT-STEPS.md).
+ * 호출 횟수 제한: DATABASE_URL(PostgreSQL)이 있으면 DB 카운터(rate_limits)로 세어
+ * 서버리스 인스턴스가 여러 개여도 한도를 공유한다. 없으면(로컬·Docker 단일 인스턴스)
+ * 프로세스 메모리에 센다. DB 카운터가 실패하면 메모리로 폴백해 API 자체는 막지 않는다.
  */
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
@@ -125,9 +126,33 @@ g.__mpRate ??= new Map();
 const buckets = g.__mpRate;
 const WINDOW = 60_000;
 
-/** 같은 (이름, id)로 1분에 perMinute번까지. 넘으면 429 + Retry-After */
-export function rateLimit(name: string, id: string, perMinute: number, now = Date.now()): Fail | null {
+/**
+ * 같은 (이름, id)로 1분에 perMinute번까지. 넘으면 429 + Retry-After.
+ * PostgreSQL 배포에서는 DB 카운터로 인스턴스 사이 한도를 공유하고(분 경계 고정 창),
+ * 그 밖에는 메모리 카운터(첫 요청부터 1분 창)를 쓴다.
+ */
+export async function rateLimit(
+  name: string,
+  id: string,
+  perMinute: number,
+  now = Date.now(),
+): Promise<Fail | null> {
   const key = `${name}:${id}`;
+  if (process.env.DATABASE_URL?.trim()) {
+    try {
+      const { getDb, hitRateLimit, pruneRateLimits } = await import('@marginproof/db');
+      const db = await getDb();
+      const windowStart = Math.floor(now / WINDOW) * WINDOW;
+      const count = await hitRateLimit(db, key, windowStart);
+      // 오래된 창 행은 확률적으로 정리한다(하루 지난 것 삭제)
+      if (Math.random() < 0.01) void pruneRateLimits(db, windowStart - 24 * 60 * WINDOW).catch(() => {});
+      if (count <= perMinute) return null;
+      const retry = Math.max(1, Math.ceil((windowStart + WINDOW - now) / 1000));
+      return tooMany(perMinute, retry);
+    } catch {
+      // DB 카운터 실패 시 메모리로 폴백 — 제한 때문에 API가 죽지는 않게
+    }
+  }
   const b = buckets.get(key);
   if (!b || now - b.start >= WINDOW) {
     buckets.set(key, { start: now, n: 1 });
@@ -137,6 +162,10 @@ export function rateLimit(name: string, id: string, perMinute: number, now = Dat
   b.n++;
   if (b.n <= perMinute) return null;
   const retry = Math.max(1, Math.ceil((b.start + WINDOW - now) / 1000));
+  return tooMany(perMinute, retry);
+}
+
+function tooMany(perMinute: number, retry: number): Fail {
   return {
     ok: false,
     res: NextResponse.json(

@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export async function POST(req: Request): Promise<Response> {
   const denied = requireAdminSameOrigin(req);
   if (denied) return denied;
-  const limited = rateLimit('recalc', clientIp(req), 10);
+  const limited = await rateLimit('recalc', clientIp(req), 10);
   if (limited) return limited.res;
   const ws = await wsOrError();
   if (!ws.ok) return ws.error;

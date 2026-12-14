@@ -19,7 +19,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   const denied = requireSameOrigin(req);
   if (denied) return denied;
-  const limited = rateLimit('write', clientIp(req), LIMITS.write.perMinute * 5);
+  const limited = await rateLimit('write', clientIp(req), LIMITS.write.perMinute * 5);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.write.maxBytes);
   if (!read.ok) return read.res;

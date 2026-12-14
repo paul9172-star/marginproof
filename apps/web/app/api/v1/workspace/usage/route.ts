@@ -18,7 +18,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 export async function POST(req: Request): Promise<Response> {
   const denied = requireAdminSameOrigin(req) ?? requireMultipartContentType(req);
   if (denied) return denied;
-  const limited = rateLimit('imports', clientIp(req), LIMITS.imports.perMinute);
+  const limited = await rateLimit('imports', clientIp(req), LIMITS.imports.perMinute);
   if (limited) return limited.res;
   const declared = Number(req.headers.get('content-length') ?? Number.NaN);
   if (Number.isFinite(declared) && declared > LIMITS.imports.maxBytes)

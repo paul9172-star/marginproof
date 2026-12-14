@@ -15,7 +15,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const denied = await requireDemoWriteAccess(req);
   if (denied) return denied;
-  const limited = rateLimit('write', clientIp(req), LIMITS.write.perMinute);
+  const limited = await rateLimit('write', clientIp(req), LIMITS.write.perMinute);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.write.maxBytes);
   if (!read.ok) return read.res;

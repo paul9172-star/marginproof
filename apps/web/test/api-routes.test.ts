@@ -310,15 +310,15 @@ describe('보호: 본문 크기·호출 횟수·키 비교', () => {
     expect((await analyzePr(pr)).status).toBe(413);
   });
 
-  it('호출 횟수: 1분에 N번까지, 넘으면 429 + Retry-After, 1분 뒤 풀림 · 키/IP별로 따로', () => {
+  it('호출 횟수: 1분에 N번까지, 넘으면 429 + Retry-After, 1분 뒤 풀림 · 키/IP별로 따로', async () => {
     resetRateLimits();
     const t = 1_000_000;
-    for (let i = 0; i < 3; i++) expect(rateLimit('t', 'a', 3, t + i)).toBeNull();
-    const blocked = rateLimit('t', 'a', 3, t + 10_000);
+    for (let i = 0; i < 3; i++) expect(await rateLimit('t', 'a', 3, t + i)).toBeNull();
+    const blocked = await rateLimit('t', 'a', 3, t + 10_000);
     expect(blocked?.res.status).toBe(429);
     expect(blocked?.res.headers.get('retry-after')).toBe('50');
-    expect(rateLimit('t', 'b', 3, t + 10_000)).toBeNull(); // 다른 IP는 영향 없음
-    expect(rateLimit('t', 'a', 3, t + 60_001)).toBeNull(); // 다음 창
+    expect(await rateLimit('t', 'b', 3, t + 10_000)).toBeNull(); // 다른 IP는 영향 없음
+    expect(await rateLimit('t', 'a', 3, t + 60_001)).toBeNull(); // 다음 창
   });
 
   it('clientIp: 신뢰 프록시가 아니면 x-forwarded-for를 무시한다(위조 우회 방지)', () => {

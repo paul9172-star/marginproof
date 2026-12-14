@@ -27,7 +27,7 @@ export async function wsOrError() {
 
 /** 쓰기 요청 공통: 호출 횟수 제한 + JSON 본문(크기 제한) */
 export async function writeBody(req: Request, maxBytes: number = LIMITS.write.maxBytes) {
-  const limited = rateLimit('workspace', clientIp(req), LIMITS.write.perMinute * 2);
+  const limited = await rateLimit('workspace', clientIp(req), LIMITS.write.perMinute * 2);
   if (limited) return { ok: false, error: limited.res } as const;
   const read = await readJson(req, maxBytes);
   if (!read.ok) return { ok: false, error: read.res } as const;

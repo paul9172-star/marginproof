@@ -133,6 +133,14 @@ CREATE TABLE IF NOT EXISTS ingest_event_keys (
   PRIMARY KEY (tenant_id, event_id)
 );
 
+-- 호출 횟수 카운터: PostgreSQL 배포에서 서버리스 인스턴스 사이 한도 공유(고정 1분 창)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key          TEXT NOT NULL,
+  window_start BIGINT NOT NULL,
+  count        BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (key, window_start)
+);
+
 -- 월 파티션(운영에서는 크론이 다음 달 것을 미리 만든다) + 범위 밖은 DEFAULT로
 CREATE TABLE IF NOT EXISTS traces_2026_11 PARTITION OF traces FOR VALUES FROM ('2026-11-01 00:00+09') TO ('2026-12-01 00:00+09');
 CREATE TABLE IF NOT EXISTS traces_2026_12 PARTITION OF traces FOR VALUES FROM ('2026-12-01 00:00+09') TO ('2027-01-01 00:00+09');

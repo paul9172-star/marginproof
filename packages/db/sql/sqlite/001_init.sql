@@ -127,6 +127,14 @@ CREATE TABLE IF NOT EXISTS ingest_event_keys (
   PRIMARY KEY (tenant_id, event_id)
 );
 
+-- 호출 횟수 카운터: PostgreSQL 배포에서 서버리스 인스턴스 사이 한도 공유(고정 1분 창)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key          TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  count        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (key, window_start)
+);
+
 -- 일별 집계(대시보드는 원시 테이블 대신 이것을 읽는다)
 CREATE TABLE IF NOT EXISTS rollup_daily (
   tenant_id       TEXT NOT NULL,

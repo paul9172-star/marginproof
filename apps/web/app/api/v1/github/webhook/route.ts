@@ -29,7 +29,7 @@ export async function POST(req: Request) {
       { status: 501 },
     );
   }
-  const limited = rateLimit('webhook', clientIp(req), LIMITS.webhook.perMinute);
+  const limited = await rateLimit('webhook', clientIp(req), LIMITS.webhook.perMinute);
   if (limited) return limited.res;
   const read = await readText(req, LIMITS.webhook.maxBytes);
   if (!read.ok) return read.res;

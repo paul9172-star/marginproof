@@ -3,6 +3,7 @@ export * from './health';
 export * from './ingest';
 export * from './migrations';
 export * from './queries';
+export * from './rate-limit';
 export { rebuildRollups, redact, resetDatabase, TENANT } from './seed';
 export * from './sql';
 export * from './stage23';

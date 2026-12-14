@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   // 화면·CLI 공통 API라 Origin 없는 기계 호출은 받되, 다른 출처 브라우저 요청은 막는다.
   const denied = requireSameOrigin(req);
   if (denied) return denied;
-  const limited = rateLimit('pr-analyze', clientIp(req), LIMITS.prAnalyze.perMinute);
+  const limited = await rateLimit('pr-analyze', clientIp(req), LIMITS.prAnalyze.perMinute);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.prAnalyze.maxBytes);
   if (!read.ok) return read.res;

@@ -22,7 +22,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   // 기계 연동이라 출처 검사는 하지 않지만, JSON Content-Type은 강제한다.
   // 키 조회(DB) 전에 IP 선행 제한 — 틀린 키 홍수가 매번 DB를 두드리지 않게.
-  const preLimited = rateLimit('guardrail-report-ip', clientIp(req), LIMITS.ingest.ipPerMinute);
+  const preLimited = await rateLimit('guardrail-report-ip', clientIp(req), LIMITS.ingest.ipPerMinute);
   if (preLimited) return preLimited.res;
   const key = apiKeyOf(req);
   const target = key ? await resolveIngestKey(key) : null;

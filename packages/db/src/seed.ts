@@ -19,6 +19,7 @@ export const TABLES = [
   'traces',
   'llm_calls',
   'ingest_event_keys',
+  'rate_limits',
   'rollup_daily',
   'user_usage_daily',
   'subscriptions',

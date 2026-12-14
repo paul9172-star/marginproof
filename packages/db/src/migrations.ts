@@ -117,3 +117,33 @@ async function migratePrices(db: DB): Promise<void> {
     );
   }
 }
+
+/**
+ * 호출 횟수 카운터(rate_limits) — PostgreSQL 배포에서 인스턴스 사이 한도 공유용.
+ * 기존 DB에도 첫 호출 때 만든다. SQLite에서는 메모리 카운터를 쓰므로 보통 안 생기지만,
+ * 같은 코드 경로(테스트 등)에서도 동작하게 양쪽 다 만든다.
+ */
+const rateEnsured = new WeakMap<object, Promise<void>>();
+
+export function ensureRateLimits(db: DB): Promise<void> {
+  const key = db instanceof TenantSql ? db.inner : db;
+  let p = rateEnsured.get(key);
+  if (!p) {
+    p = db
+      .exec(
+        db.dialect === 'sqlite'
+          ? `CREATE TABLE IF NOT EXISTS rate_limits (
+               key TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+               PRIMARY KEY (key, window_start))`
+          : `CREATE TABLE IF NOT EXISTS rate_limits (
+               key TEXT NOT NULL, window_start BIGINT NOT NULL, count BIGINT NOT NULL DEFAULT 0,
+               PRIMARY KEY (key, window_start))`,
+      )
+      .catch((e) => {
+        rateEnsured.delete(key);
+        throw e;
+      });
+    rateEnsured.set(key, p);
+  }
+  return p;
+}

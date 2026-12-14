@@ -33,7 +33,7 @@ export async function PUT(req: Request): Promise<Response> {
 export async function DELETE(req: Request): Promise<Response> {
   const denied = requireAdminSameOrigin(req);
   if (denied) return denied;
-  const limited = rateLimit('workspace', clientIp(req), LIMITS.write.perMinute * 2);
+  const limited = await rateLimit('workspace', clientIp(req), LIMITS.write.perMinute * 2);
   if (limited) return limited.res;
   const ws = await wsOrError();
   if (!ws.ok) return ws.error;

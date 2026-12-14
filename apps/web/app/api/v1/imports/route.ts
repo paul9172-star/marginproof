@@ -13,7 +13,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 export async function POST(req: Request) {
   const denied = requireSameOrigin(req) ?? requireMultipartContentType(req);
   if (denied) return denied;
-  const limited = rateLimit('imports', clientIp(req), LIMITS.imports.perMinute);
+  const limited = await rateLimit('imports', clientIp(req), LIMITS.imports.perMinute);
   if (limited) return limited.res;
   // formData()는 본문 전체를 메모리에 읽으므로 먼저 Content-Length로 거른다
   const declared = Number(req.headers.get('content-length') ?? Number.NaN);

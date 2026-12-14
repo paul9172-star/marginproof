@@ -12,12 +12,12 @@ export const runtime = 'nodejs';
  */
 export async function POST(req: Request) {
   // 키 조회(DB) 전에 IP 선행 제한 — 틀린 키 홍수가 매번 DB를 두드리지 않게
-  const preLimited = rateLimit('ingest-ip', clientIp(req), LIMITS.ingest.ipPerMinute);
+  const preLimited = await rateLimit('ingest-ip', clientIp(req), LIMITS.ingest.ipPerMinute);
   if (preLimited) return preLimited.res;
   const key = apiKeyOf(req);
   const target = await resolveIngestKey(key);
   if (!target) return NextResponse.json({ error: 'invalid api key' }, { status: 401 });
-  const limited = rateLimit('ingest', `${key!.slice(0, 16)}:${clientIp(req)}`, LIMITS.ingest.perMinute);
+  const limited = await rateLimit('ingest', `${key!.slice(0, 16)}:${clientIp(req)}`, LIMITS.ingest.perMinute);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.ingest.maxBytes);
   if (!read.ok) return read.res;
