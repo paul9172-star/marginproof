@@ -109,6 +109,8 @@ export async function openWorkspaceFile(p: string): Promise<DB> {
   const db = SqliteSql.open(p);
   const { schemaSql } = await import('./seed');
   await db.exec(schemaSql('sqlite'));
+  const { ensureIngestIdempotency } = await import('./migrations');
+  await ensureIngestIdempotency(db);
   return db;
 }
 

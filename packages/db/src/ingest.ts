@@ -6,33 +6,39 @@
  */
 import { callCostMicros, type FinOpsEvent, normalizeModel, sanitizeBatch } from '@marginproof/core';
 import type { DB } from './client';
+import { ensureIngestIdempotency } from './migrations';
 import { kstDay, loadPriceBook } from './queries';
 import { ensureService, rebuildRollupsFor, serviceId } from './workspace';
 
 export const SANDBOX_TENANT = 'sandbox';
 
 export interface IngestResult {
+  /** 새로 저장된 이벤트 수 */
   accepted: number;
+  /** event_id가 이미 있어 저장·집계를 건너뛴 재전송 수 */
+  duplicates: number;
   rejected: { index: number; errors: string[] }[];
   dropped: string[];
   unpriced: number;
 }
 
 export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TENANT): Promise<IngestResult> {
+  await ensureIngestIdempotency(db);
   const batch = sanitizeBatch(body);
   const book = await loadPriceBook(db, tenantId === SANDBOX_TENANT ? null : tenantId);
   const real = tenantId !== SANDBOX_TENANT;
   let unpriced = 0;
+  let accepted = 0;
+  let duplicates = 0;
+  const droppedCounts = { ...batch.droppedCounts };
   let from = '';
   let to = '';
   const known = new Set<string>();
 
   await db.tx(async (t) => {
-    for (const e of batch.accepted as FinOpsEvent[]) {
+    for (const [index, e] of (batch.accepted as FinOpsEvent[]).entries()) {
       const model = normalizeModel(e.model);
       const day = kstDay(e.started_at);
-      if (!from || day < from) from = day;
-      if (!to || day > to) to = day;
       const price = book.find(model, day);
       const cost = price
         ? callCostMicros(
@@ -45,18 +51,39 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
             price,
           )
         : 0;
-      if (!price) unpriced++;
       const service = serviceId(tenantId, e.service);
+      // 멱등 원장이 정본이다. 같은 (tenant_id, event_id) 재전송은 여기서 끝나
+      // llm_calls·traces·집계·카운터 어느 것도 다시 더하지 않는다.
+      if (e.event_id) {
+        const key = await t.run(
+          `INSERT INTO ingest_event_keys(tenant_id, event_id) VALUES (?, ?)
+           ON CONFLICT(tenant_id, event_id) DO NOTHING`,
+          [tenantId, e.event_id],
+        );
+        if (key.changes === 0) {
+          duplicates++;
+          for (const field of batch.acceptedDropped[index] ?? []) {
+            droppedCounts[field] = Math.max(0, (droppedCounts[field] ?? 0) - 1);
+          }
+          continue;
+        }
+      }
       if (real && !known.has(service)) {
         await ensureService(t, tenantId, e.service, model);
         known.add(service);
       }
-      await t.run(
-        `INSERT INTO llm_calls(tenant_id, service_id, trace_uid, span_name, provider, model, priced, input_tokens, output_tokens,
+      const conflict =
+        db.dialect === 'pg'
+          ? 'ON CONFLICT(tenant_id, event_id, started_at) WHERE event_id IS NOT NULL DO NOTHING'
+          : 'ON CONFLICT(tenant_id, event_id) WHERE event_id IS NOT NULL DO NOTHING';
+      const inserted = await t.run(
+        `INSERT INTO llm_calls(event_id, tenant_id, service_id, trace_uid, span_name, provider, model, priced, input_tokens, output_tokens,
            cached_input_tokens, cache_write_tokens, reasoning_tokens, day, started_at, latency_ms, first_token_ms, status, error_code,
            attempt, is_retry, stream, stream_aborted, tool_calls, accepted, edit_ratio, cost_usd_micros, reported_cost_usd_micros)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ${conflict}`,
         [
+          e.event_id ?? null,
           tenantId,
           service,
           e.trace_id,
@@ -86,6 +113,17 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
           e.cost_usd_micros ?? null,
         ],
       );
+      if (inserted.changes === 0) {
+        duplicates++;
+        for (const field of batch.acceptedDropped[index] ?? []) {
+          droppedCounts[field] = Math.max(0, (droppedCounts[field] ?? 0) - 1);
+        }
+        continue;
+      }
+      accepted++;
+      if (!price) unpriced++;
+      if (!from || day < from) from = day;
+      if (!to || day > to) to = day;
       // 같은 trace의 호출을 하루 단위로 묶는다(started_at = 그날 00:00 KST)
       await t.run(
         `INSERT INTO traces(tenant_id, service_id, trace_uid, feature_id, user_ref, plan_tier, day, started_at, status, success,
@@ -114,7 +152,8 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
       );
     }
     const today = kstDay(new Date());
-    for (const [field, count] of Object.entries(batch.droppedCounts)) {
+    for (const [field, count] of Object.entries(droppedCounts)) {
+      if (count === 0) continue;
       await t.run(
         `INSERT INTO ingest_dropped_fields(tenant_id, day, field, count) VALUES (?, ?, ?, ?)
          ON CONFLICT(tenant_id, day, field) DO UPDATE SET count = ingest_dropped_fields.count + excluded.count`,
@@ -124,5 +163,5 @@ export async function ingestEvents(db: DB, body: unknown, tenantId = SANDBOX_TEN
     if (real && from) await rebuildRollupsFor(t, tenantId, from, to);
   });
 
-  return { accepted: batch.accepted.length, rejected: batch.rejected, dropped: batch.dropped, unpriced };
+  return { accepted, duplicates, rejected: batch.rejected, dropped: batch.dropped, unpriced };
 }

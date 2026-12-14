@@ -25,6 +25,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'JSON 본문이 필요합니다' }, { status: 400 });
   }
   const event = {
+    event_id: globalThis.crypto.randomUUID(),
     trace_id: `guardrail-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
     service: typeof body.service === 'string' && body.service ? body.service : 'guardrail-demo',
     user_ref: body.user_ref,
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
       persisted: r.accepted > 0,
       tenant: 'sandbox',
       accepted: r.accepted,
+      duplicates: r.duplicates,
       rejected: r.rejected,
       note: 'sandbox 테넌트에 저장됩니다. 데모 마진 조회에는 반영되지 않습니다.',
     });

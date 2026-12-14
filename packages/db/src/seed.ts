@@ -18,6 +18,7 @@ export const TABLES = [
   'fx_rates',
   'traces',
   'llm_calls',
+  'ingest_event_keys',
   'rollup_daily',
   'user_usage_daily',
   'subscriptions',

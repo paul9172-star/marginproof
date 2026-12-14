@@ -86,6 +86,7 @@ CREATE INDEX IF NOT EXISTS idx_traces_user ON traces (tenant_id, user_ref, day);
 
 CREATE TABLE IF NOT EXISTS llm_calls (
   id                  BIGSERIAL,
+  event_id            TEXT,                   -- 수집 멱등 키(SDK 발급, 구버전 이벤트는 NULL)
   tenant_id           TEXT NOT NULL,
   service_id          TEXT NOT NULL,
   trace_uid           TEXT NOT NULL,      -- 파티션 키가 달라 FK 대신 uid로 조인
@@ -117,6 +118,16 @@ CREATE TABLE IF NOT EXISTS llm_calls (
 ) PARTITION BY RANGE (started_at);
 CREATE INDEX IF NOT EXISTS idx_calls_service_day ON llm_calls (tenant_id, service_id, day);
 CREATE INDEX IF NOT EXISTS idx_calls_trace ON llm_calls (tenant_id, trace_uid);
+-- 파티션 테이블이라 유일 인덱스에는 파티션 키(started_at)가 필요하다. 재전송 시각이 바뀌어도 막는 정본은 아래 원장이다
+CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_calls_tenant_event_started ON llm_calls (tenant_id, event_id, started_at) WHERE event_id IS NOT NULL;
+
+-- 수집 멱등 원장(파티션 없음): 같은 이벤트 재전송을 저장·집계 전에 거른다
+CREATE TABLE IF NOT EXISTS ingest_event_keys (
+  tenant_id  TEXT NOT NULL,
+  event_id   TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, event_id)
+);
 
 -- 월 파티션(운영에서는 크론이 다음 달 것을 미리 만든다) + 범위 밖은 DEFAULT로
 CREATE TABLE IF NOT EXISTS traces_2026_11 PARTITION OF traces FOR VALUES FROM ('2026-11-01 00:00+09') TO ('2026-12-01 00:00+09');

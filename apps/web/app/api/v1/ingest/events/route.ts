@@ -26,5 +26,6 @@ export async function POST(req: Request) {
     target.kind === 'workspace'
       ? await ingestEvents(withTenant(await getWorkspaceDb(), target.tenantId), events, target.tenantId)
       : await ingestEvents(await machineWritableDb(req), events);
-  return NextResponse.json(r, { status: r.accepted > 0 || events.length === 0 ? 200 : 400 });
+  // 중복 재전송만 있는 배치도 이미 저장된 상태라 성공이다(SDK가 버리면 안 됨)
+  return NextResponse.json(r, { status: r.accepted + r.duplicates > 0 || events.length === 0 ? 200 : 400 });
 }

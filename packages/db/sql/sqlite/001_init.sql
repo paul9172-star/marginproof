@@ -82,6 +82,7 @@ CREATE INDEX IF NOT EXISTS idx_traces_user ON traces (tenant_id, user_ref, day);
 
 CREATE TABLE IF NOT EXISTS llm_calls (
   id             INTEGER PRIMARY KEY,
+  event_id       TEXT,                         -- 수집 멱등 키(SDK 발급, 구버전 이벤트는 NULL)
   tenant_id      TEXT NOT NULL,
   service_id     TEXT NOT NULL,
   trace_uid      TEXT NOT NULL,
@@ -112,6 +113,15 @@ CREATE TABLE IF NOT EXISTS llm_calls (
 );
 CREATE INDEX IF NOT EXISTS idx_calls_service_day ON llm_calls (tenant_id, service_id, day);
 CREATE INDEX IF NOT EXISTS idx_calls_trace ON llm_calls (tenant_id, trace_uid);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_llm_calls_tenant_event ON llm_calls (tenant_id, event_id) WHERE event_id IS NOT NULL;
+
+-- 수집 멱등 원장: 같은 이벤트 재전송을 저장·집계 전에 거른다
+CREATE TABLE IF NOT EXISTS ingest_event_keys (
+  tenant_id  TEXT NOT NULL,
+  event_id   TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (tenant_id, event_id)
+);
 
 -- 일별 집계(대시보드는 원시 테이블 대신 이것을 읽는다)
 CREATE TABLE IF NOT EXISTS rollup_daily (

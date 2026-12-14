@@ -221,6 +221,44 @@ describe.each(targets)('%s', (_name, url) => {
     expect(h.checks[0]).toMatchObject({ tone: 'ok', title: '실시간 수집이 들어오고 있습니다' });
   });
 
+  it('수집 멱등성: 같은 event_id 재전송은 호출·trace·집계 원가를 다시 더하지 않는다', async () => {
+    const ev = {
+      event_id: 'evt-retry-1',
+      trace_id: 'idem-1',
+      service: 'idem-bot',
+      provider: 'openai',
+      model: 'gpt-4o',
+      input_tokens: 4_000,
+      output_tokens: 1_200,
+      started_at: '2026-12-15T01:00:00Z',
+      status: 'ok',
+      user_ref: ref('kim'),
+    };
+    // 같은 배치 안 중복 + 응답 유실 뒤 배치 전체 재전송
+    expect(await ingestEvents(raw, [ev, ev], T)).toMatchObject({ accepted: 1, duplicates: 1 });
+    expect(await ingestEvents(raw, [ev], T)).toMatchObject({ accepted: 0, duplicates: 1 });
+
+    const calls = (await raw.get(
+      "SELECT COUNT(*) AS n, SUM(cost_usd_micros) AS cost FROM llm_calls WHERE tenant_id = ? AND event_id = 'evt-retry-1'",
+      [T],
+    )) as { n: number; cost: number };
+    expect([Number(calls.n), Number(calls.cost)]).toEqual([1, 22_000]);
+    const trace = (await raw.get(
+      "SELECT call_count, cost_usd_micros FROM traces WHERE tenant_id = ? AND trace_uid = 'idem-1'",
+      [T],
+    )) as { call_count: number; cost_usd_micros: number };
+    expect([Number(trace.call_count), Number(trace.cost_usd_micros)]).toEqual([1, 22_000]);
+    const rollup = (await raw.get(
+      `SELECT SUM(calls) AS calls, SUM(cost_usd_micros) AS cost FROM rollup_daily
+        WHERE tenant_id = ? AND service_id = ? AND day = '2026-12-15'`,
+      [T, `${T}:idem-bot`],
+    )) as { calls: number; cost: number };
+    expect([Number(rollup.calls), Number(rollup.cost)]).toEqual([1, 22_000]);
+
+    // event_id는 테넌트 범위에서만 유일하다
+    expect(await ingestEvents(raw, [ev], 'sandbox')).toMatchObject({ accepted: 1, duplicates: 0 });
+  });
+
   it('구독 매출: 64자 hex만 · 없는 서비스 거부 · 유저 마진에 반영', async () => {
     const res = await importSubscriptions(raw, T, [
       { userRef: ref('kim'), service: 'support-bot', plan: 'Pro', feeKrw: 19_000 },

@@ -229,9 +229,16 @@ describe('배치·재시도·fail-open', () => {
       retryBaseMs: 1,
     });
     await mp.track({ traceId: 'r1' }, async () => openaiChat);
+    await mp.track({ traceId: 'r1', step: 'second' }, async () => openaiChat);
     await tick();
     await mp.flush();
     expect(calls).toHaveLength(3);
+    const ids = calls.map((c) => c.body.events.map((e) => e.event_id));
+    expect(ids[0]).toHaveLength(2);
+    expect(ids[0]![0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[0]![0]).not.toBe(ids[0]![1]);
+    expect(ids[1]).toEqual(ids[0]);
+    expect(ids[2]).toEqual(ids[0]);
     expect(mp.pending()).toHaveLength(0);
   });
 
@@ -257,12 +264,15 @@ describe('배치·재시도·fail-open', () => {
     await expect(mp.flush()).resolves.toBeUndefined();
     expect(onError).toHaveBeenCalled();
     expect(mp.pending()).toHaveLength(1);
+    const eventId = mp.pending()[0]!.event_id;
+    expect(eventId).toMatch(/^[0-9a-f-]{36}$/);
     expect(readFileSync(queueFile, 'utf8')).toContain('"trace_id":"q1"');
+    expect(readFileSync(queueFile, 'utf8')).toContain(`"event_id":"${eventId}"`);
 
     const { f, calls } = fakeFetch();
     const mp2 = new Marginproof({ key: 'k', service: 'chatbot', fetch: f, flushIntervalMs: 0, queueFile });
     await mp2.flush();
-    expect(calls[0]!.body.events[0]).toMatchObject({ trace_id: 'q1' });
+    expect(calls[0]!.body.events[0]).toMatchObject({ trace_id: 'q1', event_id: eventId });
     expect(readFileSync(queueFile, 'utf8')).toBe('');
   });
 

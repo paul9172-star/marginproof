@@ -225,7 +225,7 @@ const mp = new Marginproof({ key: 'x', service: 'resume-ai', dryRun: true });
 curl -X POST http://localhost:3000/api/v1/ingest/events \
   -H "x-api-key: $MARGINPROOF_KEY" -H 'content-type: application/json' \
   -d '{"events":[{"trace_id":"req-8f2a","span_name":"analyze","service":"resume-ai","provider":"openai","model":"gpt-4o","input_tokens":3000,"output_tokens":500,"started_at":"2026-12-10T14:03:11+09:00","status":"ok"}]}'
-# → {"accepted":1,"rejected":[],"dropped":[],"unpriced":0}
+# → {"accepted":1,"duplicates":0,"rejected":[],"dropped":[],"unpriced":0}
 ```
 
 Python(표준 라이브러리만):
@@ -244,7 +244,7 @@ def user_ref(user_id: str) -> str:
 trace_id = str(uuid.uuid4())  # 요청 1번 = trace_id 1개
 now = datetime.now(timezone.utc).isoformat()
 events = [
-    {"trace_id": trace_id, "span_name": step, "service": "resume-ai", "provider": "openai", "model": "gpt-4o",
+    {"event_id": str(uuid.uuid4()), "trace_id": trace_id, "span_name": step, "service": "resume-ai", "provider": "openai", "model": "gpt-4o",
      "input_tokens": i, "output_tokens": o, "started_at": now, "status": "ok", "user_ref": user_ref("user-1001")}
     for step, i, o in [("analyze", 3000, 500), ("critique", 4000, 1500), ("report", 2000, 800)]
 ]
@@ -255,33 +255,34 @@ print(urllib.request.urlopen(req).read().decode())
 
 ### 이벤트 필드
 
-| 필드                        | 필수 | 설명                                         |
-| --------------------------- | :--: | -------------------------------------------- |
-| `trace_id`                  |  ✓   | 업무 ID. 같은 값 = 같은 업무                 |
-| `service`                   |  ✓   | 서비스 slug                                  |
-| `provider`                  |  ✓   | `openai` · `anthropic` · `google` · `other`  |
-| `model`                     |  ✓   | 모델 id(예: `gpt-4o`, `claude-sonnet-4-5`)   |
-| `input_tokens`              |  ✓   | 입력 토큰(캐시 읽기 제외)                    |
-| `output_tokens`             |  ✓   | 출력 토큰                                    |
-| `started_at`                |  ✓   | 호출 시각(ISO 8601). 한국 날짜로 집계        |
-| `status`                    |      | `ok`(기본) · `error` · `timeout` · `aborted` |
-| `span_name`                 |      | 단계 이름                                    |
-| `user_ref`                  |      | 64자 HMAC-SHA256 hex(원문 ID 금지)           |
-| `cached_input_tokens`       |      | 캐시 읽기 토큰                               |
-| `cache_write_tokens`        |      | 캐시 쓰기 토큰                               |
-| `attempt` · `is_retry`      |      | 재시도 표시                                  |
-| `stream` · `stream_aborted` |      | 스트리밍·중단                                |
+| 필드                        | 필수 | 설명                                                                                     |
+| --------------------------- | :--: | ---------------------------------------------------------------------------------------- |
+| `event_id`                  |      | 수집 멱등 키. 호출마다 유일하게 발급하고 재전송 때는 같은 값 유지(없으면 중복 방지 불가) |
+| `trace_id`                  |  ✓   | 업무 ID. 같은 값 = 같은 업무                                                             |
+| `service`                   |  ✓   | 서비스 slug                                                                              |
+| `provider`                  |  ✓   | `openai` · `anthropic` · `google` · `other`                                              |
+| `model`                     |  ✓   | 모델 id(예: `gpt-4o`, `claude-sonnet-4-5`)                                               |
+| `input_tokens`              |  ✓   | 입력 토큰(캐시 읽기 제외)                                                                |
+| `output_tokens`             |  ✓   | 출력 토큰                                                                                |
+| `started_at`                |  ✓   | 호출 시각(ISO 8601). 한국 날짜로 집계                                                    |
+| `status`                    |      | `ok`(기본) · `error` · `timeout` · `aborted`                                             |
+| `span_name`                 |      | 단계 이름                                                                                |
+| `user_ref`                  |      | 64자 HMAC-SHA256 hex(원문 ID 금지)                                                       |
+| `cached_input_tokens`       |      | 캐시 읽기 토큰                                                                           |
+| `cache_write_tokens`        |      | 캐시 쓰기 토큰                                                                           |
+| `attempt` · `is_retry`      |      | 재시도 표시                                                                              |
+| `stream` · `stream_aborted` |      | 스트리밍·중단                                                                            |
 
 ### 제한과 응답
 
-| 항목      | 값                                                                                                       |
-| --------- | -------------------------------------------------------------------------------------------------------- |
-| 한 번에   | 이벤트 500건, 본문 1MB                                                                                   |
-| 호출 횟수 | 키·IP별 1분에 300번(넘으면 `429` + `Retry-After` 초)                                                     |
-| `200`     | `accepted`(저장 건수), `rejected`(거부 이유), `dropped`(버린 원문 필드), `unpriced`(단가 없는 모델 건수) |
-| `400`     | 형식 오류 — `rejected[].errors`에 이유                                                                   |
-| `401`     | 키가 없거나, 틀렸거나, 폐기됨                                                                            |
-| `413`     | 본문이 너무 큼 — 나눠 보내세요                                                                           |
+| 항목      | 값                                                                                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 한 번에   | 이벤트 500건, 본문 1MB                                                                                                                                   |
+| 호출 횟수 | 키·IP별 1분에 300번(넘으면 `429` + `Retry-After` 초)                                                                                                     |
+| `200`     | `accepted`(새로 저장한 건수), `duplicates`(이미 저장돼 건너뛴 재전송), `rejected`(거부 이유), `dropped`(버린 원문 필드), `unpriced`(단가 없는 모델 건수) |
+| `400`     | 형식 오류 — `rejected[].errors`에 이유                                                                                                                   |
+| `401`     | 키가 없거나, 틀렸거나, 폐기됨                                                                                                                            |
+| `413`     | 본문이 너무 큼 — 나눠 보내세요                                                                                                                           |
 
 ## 5. 방법 C — CSV 업로드(코드 수정 없이)
 

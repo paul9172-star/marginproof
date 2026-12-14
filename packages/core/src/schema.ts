@@ -32,6 +32,8 @@ export const FORBIDDEN_FIELDS = [
 const id = (max = 128) => z.string().min(1).max(max);
 
 export const EventSchema = z.object({
+  /** 수집 멱등 키. SDK가 이벤트마다 발급하며 재전송해도 같은 값을 유지한다(구버전 클라이언트 호환을 위해 선택) */
+  event_id: id(128).optional(),
   trace_id: id(128),
   span_id: z.string().max(128).optional(),
   parent_span_id: z.string().max(128).optional(),
@@ -108,6 +110,8 @@ export function sanitizeEvent(raw: unknown): SanitizeResult {
 
 export interface IngestBatchResult {
   accepted: FinOpsEvent[];
+  /** accepted와 같은 순서의 금지 필드 목록(중복 이벤트는 카운터에 다시 더하지 않기 위해 분리) */
+  acceptedDropped: string[][];
   rejected: { index: number; errors: string[] }[];
   dropped: string[];
   droppedCounts: Record<string, number>;
@@ -117,7 +121,13 @@ export const MAX_BATCH = 500;
 
 export function sanitizeBatch(events: unknown): IngestBatchResult {
   const list = Array.isArray(events) ? events : [];
-  const res: IngestBatchResult = { accepted: [], rejected: [], dropped: [], droppedCounts: {} };
+  const res: IngestBatchResult = {
+    accepted: [],
+    acceptedDropped: [],
+    rejected: [],
+    dropped: [],
+    droppedCounts: {},
+  };
   if (list.length > MAX_BATCH) {
     res.rejected.push({ index: -1, errors: [`배치는 최대 ${MAX_BATCH}건입니다`] });
     return res;
@@ -127,8 +137,10 @@ export function sanitizeBatch(events: unknown): IngestBatchResult {
     for (const k of r.dropped) {
       res.droppedCounts[k] = (res.droppedCounts[k] ?? 0) + 1;
     }
-    if (r.ok && r.event) res.accepted.push(r.event);
-    else res.rejected.push({ index, errors: r.errors ?? [] });
+    if (r.ok && r.event) {
+      res.accepted.push(r.event);
+      res.acceptedDropped.push(r.dropped);
+    } else res.rejected.push({ index, errors: r.errors ?? [] });
   });
   res.dropped = Object.keys(res.droppedCounts);
   return res;

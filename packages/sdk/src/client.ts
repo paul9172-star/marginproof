@@ -44,6 +44,8 @@ export interface MarginproofOptions {
 
 export interface TrackContext {
   traceId: string;
+  /** 수집 멱등 키. 생략하면 SDK가 이벤트마다 UUID를 발급한다. 직접 줄 때는 호출마다 유일해야 한다 */
+  eventId?: string;
   /** 단계 이름(예: analyze, critique) — 업무 1건 안의 단계별 원가 분해에 쓰인다 */
   step?: string;
   spanId?: string;
@@ -65,6 +67,8 @@ export interface TrackContext {
 
 /** 서버 ingest 스키마(packages/core/src/schema.ts)와 같은 필드 이름 */
 export interface IngestEvent {
+  /** 수집 멱등 키 — 재시도·큐 복구에서도 바뀌지 않는다 */
+  event_id: string;
   trace_id: string;
   span_id?: string;
   parent_span_id?: string;
@@ -292,6 +296,7 @@ export class Marginproof {
     }
     // 화이트리스트 필드만 명시적으로 조립 — 본문이 섞일 경로가 없다
     const ev: IngestEvent = {
+      event_id: ctx.eventId ?? newEventId(),
       trace_id: ctx.traceId,
       span_id: ctx.spanId,
       parent_span_id: ctx.parentSpanId,
@@ -335,6 +340,7 @@ export class Marginproof {
   }
 
   private push(ev: IngestEvent): void {
+    ev.event_id ||= newEventId();
     this.queue.push(ev);
     if (this.queue.length > this.o.maxQueue) this.queue.splice(0, this.queue.length - this.o.maxQueue);
     if (this.queue.length >= this.o.maxBatch) void this.flush();
@@ -435,6 +441,8 @@ export class Marginproof {
         .split('\n')
         .filter(Boolean)
         .map((l) => JSON.parse(l) as IngestEvent);
+      // 구버전 큐 파일에는 event_id가 없다. 복구 시 한 번 발급하면 이후 재시도·재보관에서도 유지된다
+      for (const ev of restored) ev.event_id ||= newEventId();
       this.queue = [...restored, ...this.queue].slice(-this.o.maxQueue);
       await fs.writeFile(this.o.queueFile, '');
     } catch (err) {
@@ -497,6 +505,18 @@ function errorCode(err: unknown): string | undefined {
 function stripUndefined<T extends object>(o: T): T {
   for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined) delete o[k];
   return o;
+}
+
+function newEventId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof c?.getRandomValues === 'function') c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 const now = () => globalThis.performance?.now?.() ?? Date.now();
