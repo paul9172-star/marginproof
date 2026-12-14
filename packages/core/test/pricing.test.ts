@@ -6,7 +6,7 @@ import {
   microsToKrwExact,
   PriceBook,
   roundUnitCostKrw,
-  toMilli,
+  toMicro,
 } from '../src';
 
 const book = new PriceBook();
@@ -25,9 +25,13 @@ describe('정밀도 규칙(§4.9.1)', () => {
     expect(divRoundHalfUp(-1500, 1000)).toBe(-2);
   });
 
-  it('단가는 milli 정수로 보관해 부동소수 오차가 없다', () => {
-    expect(toMilli(0.075)).toBe(75);
-    expect(toMilli(2.5)).toBe(2500);
+  it('단가는 micro 정수로 보관해 부동소수 오차가 없다', () => {
+    expect(toMicro(0.075)).toBe(75_000);
+    expect(toMicro(2.5)).toBe(2_500_000);
+    // milli 단위였다면 38로 반올림됐을 $0.0375/M도 그대로 보존된다
+    expect(toMicro(0.0375)).toBe(37_500);
+    const fine = { ...price('gpt-4o-mini'), inputMicro: toMicro(0.0375), outputMicro: 0 };
+    expect(callCostMicros({ inputTokens: 1_000_000, outputTokens: 0 }, fine)).toBe(37_500);
     // 0.15 × 40,000 같은 부동소수 계산을 쓰지 않는다
     expect(callCostMicros({ inputTokens: 40_000, outputTokens: 0 }, price('gpt-4o-mini'))).toBe(6_000);
   });

@@ -501,11 +501,11 @@ export function analyzeCsv(
         price,
       );
       // 1시간 캐시 쓰기는 기본 입력 단가의 2배(Anthropic) — 단가표에 별도 컬럼이 없어 여기서 계산
-      if (write1h > 0) micros += divRoundHalfUp(write1h * price.inputMilli * 2, 1000);
+      if (write1h > 0) micros += divRoundHalfUp(write1h * price.inputMicro * 2, 1_000_000);
       if (cachedTok > 0)
         cacheSaving += divRoundHalfUp(
-          cachedTok * (price.inputMilli - (price.cachedInputMilli ?? price.inputMilli)),
-          1000,
+          cachedTok * (price.inputMicro - (price.cachedInputMicro ?? price.inputMicro)),
+          1_000_000,
         );
       totalMicros += micros;
       if (rec) rec.micros = micros;

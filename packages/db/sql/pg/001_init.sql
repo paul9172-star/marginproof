@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS model_pricing (
   output_milli       INTEGER NOT NULL,
   cached_input_milli INTEGER,
   cache_write_milli  INTEGER,
+  input_micro        BIGINT,   -- micro-USD / 1M tokens ($0.0375 → 37500). 정본, milli는 구 DB 호환
+  output_micro       BIGINT,
+  cached_input_micro BIGINT,
+  cache_write_micro  BIGINT,
   source_note        TEXT,
   PRIMARY KEY (tenant_id, provider, model, effective_from)
 );

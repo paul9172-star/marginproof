@@ -21,7 +21,7 @@ import { GET as service } from '@/app/api/v1/services/[slug]/route';
 import { PATCH as settings } from '@/app/api/v1/services/[slug]/settings/route';
 import { POST as simulations } from '@/app/api/v1/simulations/route';
 import { GET as margins } from '@/app/api/v1/users/margins/route';
-import { rateLimit, readBody, resetRateLimits, safeEqual } from '@/lib/http';
+import { clientIp, rateLimit, readBody, resetRateLimits, safeEqual } from '@/lib/http';
 
 const URL0 = 'http://localhost/api/v1';
 const KEY = { 'x-api-key': 'mp_local_dev', 'content-type': 'application/json' };
@@ -321,8 +321,30 @@ describe('보호: 본문 크기·호출 횟수·키 비교', () => {
     expect(rateLimit('t', 'a', 3, t + 60_001)).toBeNull(); // 다음 창
   });
 
+  it('clientIp: 신뢰 프록시가 아니면 x-forwarded-for를 무시한다(위조 우회 방지)', () => {
+    const req = new Request(`${URL0}/x`, { headers: { 'x-forwarded-for': '203.0.113.7' } });
+    delete process.env.MARGINPROOF_TRUST_PROXY;
+    expect(clientIp(req)).toBe('local');
+    process.env.MARGINPROOF_TRUST_PROXY = '1';
+    try {
+      expect(clientIp(req)).toBe('203.0.113.7');
+    } finally {
+      delete process.env.MARGINPROOF_TRUST_PROXY;
+    }
+  });
+
+  it('ingest 틀린 키 홍수는 키 조회 전 IP 선행 제한(601번째 429)', async () => {
+    resetRateLimits();
+    let last = 0;
+    for (let i = 0; i < 601; i++)
+      last = (await ingest(json('/ingest/events', { events: [] }, { 'x-api-key': 'wrong' }))).status;
+    expect(last).toBe(429);
+    resetRateLimits();
+  });
+
   it('ingest 301번째 요청은 429', async () => {
     resetRateLimits();
+    process.env.MARGINPROOF_TRUST_PROXY = '1'; // IP별 버킷 분리 확인용
     const h = { ...KEY, 'x-forwarded-for': '203.0.113.7, 10.0.0.1' };
     let last = 0;
     for (let i = 0; i < 301; i++) last = (await ingest(json('/ingest/events', { events: [] }, h))).status;
@@ -332,6 +354,7 @@ describe('보호: 본문 크기·호출 횟수·키 비교', () => {
       (await ingest(json('/ingest/events', { events: [] }, { ...KEY, 'x-forwarded-for': '198.51.100.1' })))
         .status,
     ).toBe(200);
+    delete process.env.MARGINPROOF_TRUST_PROXY;
     resetRateLimits();
   });
 

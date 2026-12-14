@@ -1,8 +1,8 @@
 /**
  * 단가표와 호출 원가 계산.
- * 단가는 "USD / 1M tokens"를 1,000배 한 정수(milli-USD per Mtok)로 보관한다.
- *   예) $2.50/M → 2500, $0.075/M → 75
- * 그러면 `토큰 × milli` 가 정수로 정확히 떨어지고, ÷1000 한 번만 반올림하면 마이크로 USD가 된다.
+ * 단가는 "USD / 1M tokens"를 1,000,000배 한 정수(micro-USD per Mtok)로 보관한다.
+ *   예) $2.50/M → 2,500,000, $0.0375/M → 37,500 (milli 단위였다면 38로 반올림돼 정밀도를 잃는다)
+ * 그러면 `토큰 × micro` 가 정수로 정확히 떨어지고, ÷1,000,000 한 번만 반올림하면 마이크로 USD가 된다.
  *   (USD/M × 토큰 = 마이크로 USD 이므로)
  */
 import { divRoundHalfUp } from './money';
@@ -14,12 +14,12 @@ export interface ModelPrice {
   model: string;
   /** 단가 적용 시작일(YYYY-MM-DD) */
   effectiveFrom: string;
-  inputMilli: number;
-  outputMilli: number;
+  inputMicro: number;
+  outputMicro: number;
   /** 캐시 읽기 단가. 없으면 입력 단가 */
-  cachedInputMilli?: number;
+  cachedInputMicro?: number;
   /** 캐시 쓰기 단가. 없으면 입력 단가 */
-  cacheWriteMilli?: number;
+  cacheWriteMicro?: number;
   /** 화면 표시명 */
   label: string;
   sourceNote: string;
@@ -33,9 +33,9 @@ export interface Usage {
   cacheWriteTokens?: number;
 }
 
-/** USD/M 실수 → milli 정수 */
-export function toMilli(usdPerMtok: number): number {
-  return Math.round(usdPerMtok * 1000);
+/** USD/M 실수 → micro 정수 ($0.000001/M 단위까지 보존) */
+export function toMicro(usdPerMtok: number): number {
+  return Math.round(usdPerMtok * 1_000_000);
 }
 
 /**
@@ -49,12 +49,12 @@ export function callCostMicros(u: Usage, p: ModelPrice): number {
   for (const v of [u.inputTokens, u.outputTokens, cached, write]) {
     if (!Number.isInteger(v) || v < 0) throw new RangeError(`토큰 수는 0 이상 정수여야 합니다: ${v}`);
   }
-  const milliTotal =
-    u.inputTokens * p.inputMilli +
-    cached * (p.cachedInputMilli ?? p.inputMilli) +
-    write * (p.cacheWriteMilli ?? p.inputMilli) +
-    u.outputTokens * p.outputMilli;
-  return divRoundHalfUp(milliTotal, 1000);
+  const microTotal =
+    u.inputTokens * p.inputMicro +
+    cached * (p.cachedInputMicro ?? p.inputMicro) +
+    write * (p.cacheWriteMicro ?? p.inputMicro) +
+    u.outputTokens * p.outputMicro;
+  return divRoundHalfUp(microTotal, 1_000_000);
 }
 
 const NOTE = '2026-12 공개 정가(list price) 시드 — 구현·운영 시점 재확인 필요';
@@ -87,10 +87,10 @@ function p(
     model,
     label,
     effectiveFrom: '2025-01-01', // 시드 적용 시작일(단가 확인일은 sourceNote)
-    inputMilli: toMilli(input),
-    outputMilli: toMilli(output),
-    cachedInputMilli: cachedInput === undefined ? undefined : toMilli(cachedInput),
-    cacheWriteMilli: cacheWrite === undefined ? undefined : toMilli(cacheWrite),
+    inputMicro: toMicro(input),
+    outputMicro: toMicro(output),
+    cachedInputMicro: cachedInput === undefined ? undefined : toMicro(cachedInput),
+    cacheWriteMicro: cacheWrite === undefined ? undefined : toMicro(cacheWrite),
     sourceNote: NOTE,
   };
 }

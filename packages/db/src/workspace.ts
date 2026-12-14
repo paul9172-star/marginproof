@@ -11,6 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { callCostMicros, normalizeModel, PRICE_SEED, type UsageRecord } from '@marginproof/core';
 import { z } from 'zod';
 import type { DB } from './client';
+import { ensurePricePrecision } from './migrations';
 import { kstDay, kstToday, loadPriceBook } from './queries';
 
 export const WORKSPACE_TENANT = 'workspace';
@@ -121,6 +122,7 @@ export async function createWorkspace(
     name: input.name ?? '내 워크스페이스',
     usdKrw: input.usdKrw ?? 1380,
   });
+  await ensurePricePrecision(db);
   await db.tx(async (t) => {
     const exists = await t.get('SELECT id FROM tenants WHERE id = ?', [tenantId]);
     if (!exists)
@@ -146,6 +148,10 @@ export async function createWorkspace(
           'output_milli',
           'cached_input_milli',
           'cache_write_milli',
+          'input_micro',
+          'output_micro',
+          'cached_input_micro',
+          'cache_write_micro',
           'source_note',
         ],
         PRICE_SEED.map((p) => [
@@ -154,10 +160,14 @@ export async function createWorkspace(
           p.model,
           p.label,
           p.effectiveFrom,
-          p.inputMilli,
-          p.outputMilli,
-          p.cachedInputMilli ?? null,
-          p.cacheWriteMilli ?? null,
+          Math.round(p.inputMicro / 1000),
+          Math.round(p.outputMicro / 1000),
+          p.cachedInputMicro === undefined ? null : Math.round(p.cachedInputMicro / 1000),
+          p.cacheWriteMicro === undefined ? null : Math.round(p.cacheWriteMicro / 1000),
+          p.inputMicro,
+          p.outputMicro,
+          p.cachedInputMicro ?? null,
+          p.cacheWriteMicro ?? null,
           p.sourceNote ?? null,
         ]),
       );
@@ -605,6 +615,7 @@ export interface PriceRow {
 
 /** 지금 적용되는 단가(모델별 최신 행) */
 export async function listPrices(db: DB, tenantId: string): Promise<PriceRow[]> {
+  await ensurePricePrecision(db);
   const rows = (await db.all(
     "SELECT * FROM model_pricing WHERE tenant_id = '' OR tenant_id = ? ORDER BY model, effective_from DESC",
     [tenantId],
@@ -618,6 +629,10 @@ export async function listPrices(db: DB, tenantId: string): Promise<PriceRow[]> 
     output_milli: number;
     cached_input_milli: number | null;
     cache_write_milli: number | null;
+    input_micro?: number | null;
+    output_micro?: number | null;
+    cached_input_micro?: number | null;
+    cache_write_micro?: number | null;
     source_note: string | null;
   }[];
   const custom = new Set(rows.filter((r) => r.tenant_id === tenantId).map((r) => r.model));
@@ -625,16 +640,18 @@ export async function listPrices(db: DB, tenantId: string): Promise<PriceRow[]> 
   for (const r of rows) {
     if (custom.has(r.model) && r.tenant_id !== tenantId) continue;
     if (out.has(r.model)) continue;
-    const usd = (m: number | null) => (m === null ? null : Number(m) / 1000);
+    // micro가 정본, 없는 구 DB는 milli 폴백
+    const usd = (micro: number | null | undefined, milli: number | null) =>
+      micro != null ? Number(micro) / 1_000_000 : milli === null ? null : Number(milli) / 1000;
     out.set(r.model, {
       provider: r.provider,
       model: r.model,
       label: r.label,
       effectiveFrom: String(r.effective_from).slice(0, 10),
-      input: usd(r.input_milli)!,
-      output: usd(r.output_milli)!,
-      cachedInput: usd(r.cached_input_milli),
-      cacheWrite: usd(r.cache_write_milli),
+      input: usd(r.input_micro, r.input_milli)!,
+      output: usd(r.output_micro, r.output_milli)!,
+      cachedInput: usd(r.cached_input_micro, r.cached_input_milli),
+      cacheWrite: usd(r.cache_write_micro, r.cache_write_milli),
       source: r.tenant_id === tenantId ? 'custom' : 'default',
       note: r.source_note,
     });
@@ -656,7 +673,7 @@ export const PriceInputSchema = z.object({
   note: z.string().trim().max(200).optional(),
 });
 
-/** 이 워크스페이스의 단가 추가·수정(USD/1M 토큰 → milli 정수로 저장) */
+/** 이 워크스페이스의 단가 추가·수정(USD/1M 토큰 → micro 정수로 저장, milli는 구 DB 호환용 병행 기록) */
 export async function upsertPrice(
   db: DB,
   tenantId: string,
@@ -668,6 +685,9 @@ export async function upsertPrice(
   const v = p.data;
   const milli = (x: number | null | undefined) =>
     x === null || x === undefined ? null : Math.round(x * 1000);
+  const micro = (x: number | null | undefined) =>
+    x === null || x === undefined ? null : Math.round(x * 1_000_000);
+  await ensurePricePrecision(db);
   const model = normalizeModel(v.model);
   await db.tx(async (t) => {
     await t.run('DELETE FROM model_pricing WHERE tenant_id = ? AND model = ? AND effective_from = ?', [
@@ -676,8 +696,8 @@ export async function upsertPrice(
       v.effectiveFrom,
     ]);
     await t.run(
-      `INSERT INTO model_pricing(tenant_id, provider, model, label, effective_from, input_milli, output_milli, cached_input_milli, cache_write_milli, source_note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO model_pricing(tenant_id, provider, model, label, effective_from, input_milli, output_milli, cached_input_milli, cache_write_milli, input_micro, output_micro, cached_input_micro, cache_write_micro, source_note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         tenantId,
         v.provider,
@@ -688,6 +708,10 @@ export async function upsertPrice(
         milli(v.output),
         milli(v.cachedInput),
         milli(v.cacheWrite),
+        micro(v.input),
+        micro(v.output),
+        micro(v.cachedInput),
+        micro(v.cacheWrite),
         v.note || '직접 입력',
       ],
     );

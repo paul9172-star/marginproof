@@ -10,8 +10,9 @@ import { requireJsonContentType } from './csrf';
 
 export const LIMITS = {
   /** 이벤트 500건 × 약 1KB에 여유를 둔 값 */
-  ingest: { maxBytes: 1_000_000, perMinute: 300 },
-  acceptance: { maxBytes: 256_000, perMinute: 300 },
+  // ipPerMinute: 키 조회(DB) 전에 IP만으로 거는 선행 제한 — 틀린 키 홍수가 DB를 두드리지 않게
+  ingest: { maxBytes: 1_000_000, perMinute: 300, ipPerMinute: 600 },
+  acceptance: { maxBytes: 256_000, perMinute: 300, ipPerMinute: 600 },
   /** GitHub PR 이벤트(보통 수십 KB, 큰 PR도 수 MB) */
   webhook: { maxBytes: 5_000_000, perMinute: 120 },
   /** diff 5MB(zod 상한) + JSON 여유 */
@@ -24,8 +25,18 @@ export const LIMITS = {
 
 type Fail = { ok: false; res: Response };
 
-/** 요청자 IP — Vercel은 x-forwarded-for 첫 값이 실제 클라이언트 */
+/**
+ * 요청자 IP — x-forwarded-for는 신뢰 프록시 뒤에서만 믿는다.
+ * Vercel(프록시가 헤더를 덮어씀)이거나 MARGINPROOF_TRUST_PROXY=1로 명시한 경우에만
+ * 헤더를 쓰고, 직접 노출된 서버에서는 위조 가능한 헤더를 무시하고 'local'로 묶는다
+ * (호출 횟수 제한을 IP 바꿔 가며 우회하지 못하게).
+ */
+export function trustProxy(): boolean {
+  return Boolean(process.env.VERCEL) || process.env.MARGINPROOF_TRUST_PROXY === '1';
+}
+
 export function clientIp(req: Request): string {
+  if (!trustProxy()) return 'local';
   const xf = req.headers.get('x-forwarded-for');
   if (xf) return xf.split(',')[0]!.trim();
   return req.headers.get('x-real-ip')?.trim() || 'local';

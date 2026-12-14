@@ -388,7 +388,7 @@ describe.each(targets)('%s', (_name, url) => {
       27_000,
     );
     // 데모(공통표)는 영향 없음
-    expect((await loadPriceBook(demo)).find('gpt-4o-mini', '2026-12-01')!.inputMilli).toBe(150);
+    expect((await loadPriceBook(demo)).find('gpt-4o-mini', '2026-12-01')!.inputMicro).toBe(150_000);
     expect(await resetPrice(raw, T, 'gpt-4o-mini')).toBe(true);
     await recalcCosts(raw, T);
     expect((await getServiceSummaries(ws)).find((s) => s.slug === 'support-bot')!.monthCostMicros).toBe(
@@ -398,6 +398,21 @@ describe.each(targets)('%s', (_name, url) => {
       (await upsertPrice(raw, T, { provider: 'x', model: '', effectiveFrom: 'nope', input: -1, output: 1 }))
         .ok,
     ).toBe(false);
+    // $0.0375/M 같은 세밀한 단가도 micro 단위로 보존된다(milli였다면 0.038로 반올림)
+    expect(
+      (
+        await upsertPrice(raw, T, {
+          provider: 'other',
+          model: 'fine-model',
+          effectiveFrom: '2026-01-01',
+          input: 0.0375,
+          output: 0.15,
+        })
+      ).ok,
+    ).toBe(true);
+    expect((await listPrices(raw, T)).find((p) => p.model === 'fine-model')!.input).toBe(0.0375);
+    expect((await loadPriceBook(raw, T)).find('fine-model')!.inputMicro).toBe(37_500);
+    expect(await resetPrice(raw, T, 'fine-model')).toBe(true);
   });
 });
 

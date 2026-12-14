@@ -11,6 +11,9 @@ export const runtime = 'nodejs';
  * Zero-Payload: 금지 필드는 버리고 dropped로 알려 준다(요청은 거부하지 않음).
  */
 export async function POST(req: Request) {
+  // 키 조회(DB) 전에 IP 선행 제한 — 틀린 키 홍수가 매번 DB를 두드리지 않게
+  const preLimited = rateLimit('ingest-ip', clientIp(req), LIMITS.ingest.ipPerMinute);
+  if (preLimited) return preLimited.res;
   const key = apiKeyOf(req);
   const target = await resolveIngestKey(key);
   if (!target) return NextResponse.json({ error: 'invalid api key' }, { status: 401 });

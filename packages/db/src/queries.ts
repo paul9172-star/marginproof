@@ -23,6 +23,7 @@ import {
   unitCostSummary,
 } from '@marginproof/core';
 import type { DB } from './client';
+import { ensurePricePrecision } from './migrations';
 import { TENANT } from './seed';
 import { tenantOf } from './sql';
 
@@ -153,6 +154,7 @@ export async function loadPriceBook(
   db: DB,
   tenantId: string | null = tenantOf(db) ?? null,
 ): Promise<PriceBook> {
+  await ensurePricePrecision(db);
   const rows = (await db.all("SELECT * FROM model_pricing WHERE tenant_id = '' OR tenant_id = ?", [
     tenantId ?? '',
   ])) as {
@@ -165,6 +167,10 @@ export async function loadPriceBook(
     output_milli: number;
     cached_input_milli: number | null;
     cache_write_milli: number | null;
+    input_micro?: number | null;
+    output_micro?: number | null;
+    cached_input_micro?: number | null;
+    cache_write_micro?: number | null;
     source_note: string | null;
   }[];
   const overridden = new Set(rows.filter((r) => r.tenant_id !== '' && tenantId).map((r) => r.model));
@@ -176,10 +182,13 @@ export async function loadPriceBook(
         model: r.model,
         label: r.label,
         effectiveFrom: String(r.effective_from).slice(0, 10),
-        inputMilli: Number(r.input_milli),
-        outputMilli: Number(r.output_milli),
-        cachedInputMilli: r.cached_input_milli ?? undefined,
-        cacheWriteMilli: r.cache_write_milli ?? undefined,
+        // micro 컬럼이 없는 구 DB(읽기 전용 데모 등)는 milli×1000 폴백
+        inputMicro: Number(r.input_micro ?? r.input_milli * 1000),
+        outputMicro: Number(r.output_micro ?? r.output_milli * 1000),
+        cachedInputMicro:
+          r.cached_input_micro ?? (r.cached_input_milli === null ? undefined : r.cached_input_milli * 1000),
+        cacheWriteMicro:
+          r.cache_write_micro ?? (r.cache_write_milli === null ? undefined : r.cache_write_milli * 1000),
         sourceNote: r.source_note ?? '',
       })),
   );
@@ -1007,7 +1016,7 @@ export async function getSimulatorBase(db: DB, slug: string, ctxIn?: Ctx): Promi
       }
     | undefined;
 
-  const candidateModels = book.all().filter((p) => p.model !== svc.model && p.outputMilli > 0);
+  const candidateModels = book.all().filter((p) => p.model !== svc.model && p.outputMicro > 0);
   const scores = new Map(
     (
       (await db.all(

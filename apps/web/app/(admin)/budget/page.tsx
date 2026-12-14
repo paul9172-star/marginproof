@@ -29,7 +29,7 @@ export default async function BudgetPage() {
   const events = await getGuardrailEvents(d, ctx);
   const models = (await loadPriceBook(d))
     .all()
-    .filter((p) => p.outputMilli > 0)
+    .filter((p) => p.outputMicro > 0)
     .map((p) => ({ model: p.model, label: p.label }));
   return (
     <>

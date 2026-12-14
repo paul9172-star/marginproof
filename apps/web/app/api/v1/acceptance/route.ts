@@ -7,6 +7,9 @@ export const runtime = 'nodejs';
 
 /** POST /v1/acceptance — 수락 이벤트(그대로/고쳐서/버림). SDK accept()가 호출. 산출물 원문은 버린다 */
 export async function POST(req: Request) {
+  // 키 조회(DB) 전에 IP 선행 제한 — 틀린 키 홍수가 매번 DB를 두드리지 않게
+  const preLimited = rateLimit('acceptance-ip', clientIp(req), LIMITS.acceptance.ipPerMinute);
+  if (preLimited) return preLimited.res;
   const key = apiKeyOf(req);
   const target = await resolveIngestKey(key);
   if (!target) return NextResponse.json({ error: 'invalid api key' }, { status: 401 });

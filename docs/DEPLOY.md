@@ -117,14 +117,15 @@ pnpm start          # 3000 포트
 
 ## 환경 변수
 
-| 이름                       | 기본값                               | 설명                                                              |
-| -------------------------- | ------------------------------------ | ----------------------------------------------------------------- |
-| `DATABASE_URL`             | (없음 → SQLite)                      | PostgreSQL 연결 문자열. 있으면 PG 사용                            |
-| `MARGINPROOF_PG_POOL`      | `5`                                  | 프로세스(함수)당 PG 연결 수                                       |
-| `MARGINPROOF_DB_PATH`      | `<저장소 루트>/.data/marginproof.db` | SQLite 파일 위치                                                  |
-| `MARGINPROOF_DB_READONLY`  | (Vercel이면 자동 1)                  | SQLite를 읽기 전용으로 열기(PG에는 영향 없음)                     |
-| `MARGINPROOF_DEMO_OVERLAY` | (읽기 전용 SQLite면 자동 켬)         | 데모 방문자별 임시 복사본 저장. `0`이면 끔, `1`이면 로컬에서도 켬 |
-| `ADMIN_PASSWORD`           | (없음 → 인증 꺼짐)                   | 관리자 비밀번호. 설정하면 설정 변경·내 데이터는 로그인 필요       |
-| `MARGINPROOF_INGEST_KEY`   | (없음)                               | 개발·시험용 고정 수집 키(sandbox). 운영 키는 설정 → API 키        |
-| `GITHUB_APP_ID` 외 2개     | (없음 → 웹훅 501)                    | PR 봇. [`PR-BOT.md`](PR-BOT.md)                                   |
-| `USD_KRW`                  | 1380                                 | 문서용. 데모 환율은 시드의 `fx_rates`가 기준                      |
+| 이름                       | 기본값                               | 설명                                                                     |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------------------ |
+| `DATABASE_URL`             | (없음 → SQLite)                      | PostgreSQL 연결 문자열. 있으면 PG 사용                                   |
+| `MARGINPROOF_PG_POOL`      | `5`                                  | 프로세스(함수)당 PG 연결 수                                              |
+| `MARGINPROOF_DB_PATH`      | `<저장소 루트>/.data/marginproof.db` | SQLite 파일 위치                                                         |
+| `MARGINPROOF_DB_READONLY`  | (Vercel이면 자동 1)                  | SQLite를 읽기 전용으로 열기(PG에는 영향 없음)                            |
+| `MARGINPROOF_DEMO_OVERLAY` | (읽기 전용 SQLite면 자동 켬)         | 데모 방문자별 임시 복사본 저장. `0`이면 끔, `1`이면 로컬에서도 켬        |
+| `ADMIN_PASSWORD`           | (없음 → 인증 꺼짐)                   | 관리자 비밀번호. 설정하면 설정 변경·내 데이터는 로그인 필요              |
+| `MARGINPROOF_INGEST_KEY`   | (없음)                               | 개발·시험용 고정 수집 키(sandbox). 운영 키는 설정 → API 키               |
+| `MARGINPROOF_TRUST_PROXY`  | (Vercel이면 자동 신뢰)               | `1`이면 x-forwarded-for를 호출 제한 IP로 신뢰. 신뢰 프록시 뒤에서만 켜기 |
+| `GITHUB_APP_ID` 외 2개     | (없음 → 웹훅 501)                    | PR 봇. [`PR-BOT.md`](PR-BOT.md)                                          |
+| `USD_KRW`                  | 1380                                 | 문서용. 데모 환율은 시드의 `fx_rates`가 기준                             |

@@ -72,3 +72,48 @@ async function migrate(db: DB): Promise<void> {
     `);
   });
 }
+
+/**
+ * 단가 정밀도: milli($0.001/M) → micro($0.000001/M) 컬럼 추가 + 기존 값 ×1000 백필.
+ * 읽기 전용 데모 DB에서는 ALTER가 실패할 수 있는데, 그때는 읽는 쪽이 milli×1000으로
+ * 폴백하므로 조용히 넘어간다(새로 빌드한 데모 DB는 001_init에 micro 컬럼이 있다).
+ */
+const priceEnsured = new WeakMap<object, Promise<void>>();
+const PRICE_COLS = ['input', 'output', 'cached_input', 'cache_write'] as const;
+
+export function ensurePricePrecision(db: DB): Promise<void> {
+  const key = db instanceof TenantSql ? db.inner : db;
+  let p = priceEnsured.get(key);
+  if (!p) {
+    p = migratePrices(db).catch(() => {
+      /* 읽기 전용 등 — milli 폴백으로 읽는다 */
+    });
+    priceEnsured.set(key, p);
+  }
+  return p;
+}
+
+async function migratePrices(db: DB): Promise<void> {
+  if (db.dialect === 'sqlite') {
+    const cols = (await db.all('PRAGMA table_info(model_pricing)')) as { name: string }[];
+    if (cols.length === 0) return;
+    for (const c of PRICE_COLS) {
+      if (!cols.some((x) => x.name === `${c}_micro`)) {
+        try {
+          await db.exec(`ALTER TABLE model_pricing ADD COLUMN ${c}_micro INTEGER`);
+        } catch (e) {
+          if (!/duplicate column/i.test((e as Error).message)) throw e;
+        }
+      }
+    }
+  } else {
+    for (const c of PRICE_COLS) {
+      await db.exec(`ALTER TABLE model_pricing ADD COLUMN IF NOT EXISTS ${c}_micro BIGINT`);
+    }
+  }
+  for (const c of PRICE_COLS) {
+    await db.run(
+      `UPDATE model_pricing SET ${c}_micro = ${c}_milli * 1000 WHERE ${c}_micro IS NULL AND ${c}_milli IS NOT NULL`,
+    );
+  }
+}
