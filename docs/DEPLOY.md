@@ -89,7 +89,7 @@ vercel.com → Add New → Project → GitHub `marginproof` 가져오기.
 
 ## A안 — DB 없이 SQLite 동봉(데모 임시 복사본) · 배포 직전 상태
 
-`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 92MB, 2026-12-14 로컬 빌드 실측)을 만들어 함수에 함께 싣고(`apps/web/next.config.ts`의 `outputFileTracingIncludes`), Vercel에서는 읽기 전용으로 엽니다(`VERCEL` 환경변수 감지). 화면·판단 API(`/api/v1/guardrails/check`)가 동작하고, 저장·post-call 보고는 방문자 세션 쿠키(`mp_demo`)별 임시 복사본(`/tmp`)에만 반영됩니다 — 첫 쓰기 때 원본을 복사하고, 2시간 TTL·인스턴스당 최대 4개로 정리하며, 서버리스 인스턴스가 바뀌면 초기화될 수 있습니다. 끄려면 `MARGINPROOF_DEMO_OVERLAY=0`(기존 읽기 전용 동작). 로컬에서 `VERCEL=1`로 읽기 전용 동작(overview 200, check 429, report persisted:false)까지 확인했고, **실제 Vercel 배포는 아직 하지 않았습니다.**
+`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 92MB, 2026-12-14 로컬 빌드 실측)을 만들어 함수에 함께 싣고(`apps/web/next.config.ts`의 `outputFileTracingIncludes`), Vercel에서는 읽기 전용으로 엽니다(`VERCEL` 환경변수 감지). 화면·판단 API(`/api/v1/guardrails/check`)가 동작하고, 저장·post-call 보고는 방문자 세션 쿠키(`mp_demo`)별 임시 복사본(`/tmp`)에만 반영됩니다 — 첫 쓰기 때 원본을 복사하고, 2시간 TTL·인스턴스당 최대 4개(가장 오래 안 쓴 것부터)로 정리하며, 서버리스 인스턴스가 바뀌면 초기화될 수 있습니다. 쿠키는 서버가 HMAC 서명해 발급한 것만 유효하고(서명이 틀리면 재발급), 새 복사본 생성은 IP당 10분에 3개까지만 허용합니다 — 넘으면 공유 읽기 전용 데모로 응답하고 잠시 후 다시 시도하라는 안내를 보냅니다. 서명 키는 `MARGINPROOF_DEMO_SESSION_SECRET`(없으면 `ADMIN_PASSWORD`, 둘 다 없으면 프로세스마다 임의 값)입니다. 끄려면 `MARGINPROOF_DEMO_OVERLAY=0`(기존 읽기 전용 동작). 로컬에서 `VERCEL=1`로 읽기 전용 동작(overview 200, check 429, report persisted:false)까지 확인했고, **실제 Vercel 배포는 아직 하지 않았습니다.**
 
 사용자가 Vercel에서 해야 할 정확한 단계:
 

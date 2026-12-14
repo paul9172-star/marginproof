@@ -3,7 +3,7 @@ import { analyzeDiff, parseConfig, profileFromConfig } from '@marginproof/pr-bot
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireSameOrigin } from '@/lib/csrf';
-import { db, requireDemoWriteAccess, writableDb } from '@/lib/data';
+import { db, demoCopyLimitResponse, requireDemoWriteAccess, writableDb } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
@@ -52,14 +52,23 @@ export async function POST(req: Request) {
   const t0 = Date.now();
   const r = analyzeDiff({ diff: b.diff, profile, config, labels: b.labels });
   let id: number | null = null;
-  if (b.save)
-    id = await savePrCheck(await writableDb(), r, {
-      repo: b.save.repo,
-      prNumber: b.save.pr_number,
-      title: b.save.title,
-    });
+  let saveNote: string | null = null;
+  if (b.save) {
+    try {
+      id = await savePrCheck(await writableDb(req), r, {
+        repo: b.save.repo,
+        prNumber: b.save.pr_number,
+        title: b.save.title,
+      });
+    } catch (e) {
+      // 복사본 생성 제한이면 분석 결과는 그대로 주고 저장만 건너뛴다(안내 포함)
+      if (!demoCopyLimitResponse(e)) throw e;
+      saveNote = (e as Error).message;
+    }
+  }
   return NextResponse.json({
     id,
+    ...(saveNote ? { saveNote } : {}),
     ms: Date.now() - t0,
     profile,
     files: r.files.map((f) => f.path),

@@ -8,7 +8,13 @@ import {
   verifyAdminSessionToken,
 } from './lib/admin-auth';
 import { requireBrowserWriteRequest } from './lib/csrf';
-import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, demoOverlayEnabled, validDemoSessionId } from './lib/demo-session';
+import {
+  DEMO_COOKIE,
+  DEMO_COOKIE_MAX_AGE,
+  demoOverlayEnabled,
+  issueDemoSessionId,
+  verifiedDemoSessionId,
+} from './lib/demo-session';
 
 const MODE_COOKIE = 'mp_ws';
 
@@ -17,11 +23,12 @@ export function proxy(req: NextRequest) {
   const mode = req.cookies.get(MODE_COOKIE)?.value;
   const overlay = demoOverlayEnabled();
 
-  // 읽기 전용 배포의 데모 방문자에게 세션 쿠키를 심는다 — 저장하면 이 쿠키의
-  // 임시 복사본에만 쓰이고, 다른 방문자에게는 보이지 않는다.
+  // 읽기 전용 배포의 데모 방문자에게 서명된 세션 쿠키를 심는다 — 저장하면 이
+  // 쿠키의 임시 복사본에만 쓰이고, 다른 방문자에게는 보이지 않는다. 서버가
+  // 발급하지 않은 쿠키(서명 없음·틀림)는 새로 발급한다.
   const withDemoCookie = (res: NextResponse): NextResponse => {
-    if (overlay && mode !== 'workspace' && !validDemoSessionId(req.cookies.get(DEMO_COOKIE)?.value)) {
-      res.cookies.set(DEMO_COOKIE, crypto.randomUUID(), {
+    if (overlay && mode !== 'workspace' && !verifiedDemoSessionId(req.cookies.get(DEMO_COOKIE)?.value)) {
+      res.cookies.set(DEMO_COOKIE, issueDemoSessionId(), {
         httpOnly: true,
         sameSite: 'lax',
         secure: req.nextUrl.protocol === 'https:' || Boolean(process.env.VERCEL),

@@ -1,7 +1,7 @@
-import { saveServiceSettings } from '@marginproof/db';
+import { type DB, saveServiceSettings } from '@marginproof/db';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireDemoWriteAccess, writableDb } from '@/lib/data';
+import { demoCopyLimitResponse, requireDemoWriteAccess, writableDb } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
@@ -22,7 +22,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
   if (!read.ok) return read.res;
   const p = Body.safeParse(read.value);
   if (!p.success) return NextResponse.json({ error: p.error.issues }, { status: 400 });
-  const ok = await saveServiceSettings(await writableDb(), slug, {
+  let d: DB;
+  try {
+    d = await writableDb(req);
+  } catch (e) {
+    const limited = demoCopyLimitResponse(e);
+    if (limited) return limited;
+    throw e;
+  }
+  const ok = await saveServiceSettings(d, slug, {
     stdMinutes: p.data.std_minutes,
     hourlyKrw: p.data.hourly_krw,
   });

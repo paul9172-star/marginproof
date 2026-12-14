@@ -8,12 +8,19 @@ export function setTestCookie(name: string, value: string | null) {
   else jar.set(name, value);
 }
 
+export function getTestCookie(name: string): string | undefined {
+  return jar.get(name);
+}
+
 export async function cookies() {
   return {
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
     getAll: () => [...jar.entries()].map(([name, value]) => ({ name, value })),
     has: (name: string) => jar.has(name),
-    set: () => {},
+    // 라우트가 심은 쿠키(재발급 등)를 다음 호출이 그대로 들고 가게 저장한다
+    set: (name: string, value: string) => {
+      jar.set(name, value);
+    },
   };
 }
 

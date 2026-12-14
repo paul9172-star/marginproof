@@ -128,7 +128,10 @@ export async function closeCached(): Promise<void> {
 // 읽기 전용 배포(Vercel SQLite 동봉)에서도 데모 저장이 되게, 방문자 세션마다
 // 데모 DB 복사본을 임시 폴더에 만들어 그 복사본에만 쓴다. 원본과 다른 방문자는
 // 영향받지 않는다. 복사본은 첫 쓰기 때만 만들고(읽기만 하는 방문자는 원본을
-// 그대로 본다), TTL이 지나거나 세션 수가 상한을 넘으면 지운다.
+// 그대로 본다), TTL이 지나거나 세션 수가 상한을 넘으면 가장 오래 안 쓴
+// 것부터 지운다. 세션 id는 서버가 HMAC 서명해 발급한 것만 받는다(웹 쪽
+// demo-session.ts에서 검증해 내부 id만 넘긴다). 새 복사본 생성은 IP별로도
+// 제한해, 쿠키를 바꿔 가며 다른 방문자의 복사본을 밀어내지 못하게 한다.
 // 서버리스 인스턴스가 바뀌면 복사본이 없는 인스턴스로 갈 수 있어 그때는 원본
 // 상태로 돌아간다 — 데모 임시 변경이므로 허용한다(README에 명시).
 
@@ -136,6 +139,50 @@ export async function closeCached(): Promise<void> {
 export const DEMO_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 /** 인스턴스당 복사본 상한(복사본 1개 ≈ 데모 DB 크기). 넘으면 가장 오래 안 쓴 것부터 지운다 */
 const DEMO_SESSION_MAX = 4;
+/**
+ * 새 복사본 생성의 IP별 제한 — 쿠키를 바꿔 가며 저장해 다른 방문자의 복사본을
+ * 밀어내고 SQLite 백업을 반복시키는 것을 막는다. 이미 있는 복사본의 읽기·쓰기는
+ * 세지 않는다. 프록시 IP를 신뢰하지 않는 배포에서는 호출 쪽이 모두 같은 키
+ * ('local')를 넘기므로 그만큼 엄격해진다(공개 데모인 Vercel에서는 실제 IP가 온다).
+ */
+export const DEMO_COPY_CREATE_LIMIT = 3;
+export const DEMO_COPY_CREATE_WINDOW_MS = 10 * 60 * 1000;
+
+/** IP별 새 복사본 생성 제한을 넘었을 때. 호출 쪽이 공유 읽기 전용 데모 + 안내로 응답한다 */
+export class DemoSessionLimitError extends Error {
+  readonly retryAfterSec: number;
+  constructor(retryAfterSec: number) {
+    super(
+      `데모 복사본을 너무 자주 만들고 있어 지금은 공유 읽기 전용 데모로 응답합니다. ${retryAfterSec}초 뒤에 다시 시도하세요.`,
+    );
+    this.name = 'DemoSessionLimitError';
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+const gc = globalThis as unknown as { __marginproofDemoCreations?: Map<string, number[]> };
+function demoCreations(): Map<string, number[]> {
+  gc.__marginproofDemoCreations ??= new Map();
+  return gc.__marginproofDemoCreations;
+}
+
+/** 새 복사본 생성을 IP별로 세고, 한도를 넘으면 DemoSessionLimitError를 던진다 */
+function recordDemoCopyCreation(ip: string, now: number): void {
+  const creations = demoCreations();
+  const recent = (creations.get(ip) ?? []).filter((t) => now - t < DEMO_COPY_CREATE_WINDOW_MS);
+  if (recent.length >= DEMO_COPY_CREATE_LIMIT) {
+    creations.set(ip, recent);
+    const retryAfterSec = Math.max(1, Math.ceil((recent[0]! + DEMO_COPY_CREATE_WINDOW_MS - now) / 1000));
+    throw new DemoSessionLimitError(retryAfterSec);
+  }
+  recent.push(now);
+  creations.set(ip, recent);
+  if (creations.size > 10_000) {
+    for (const [k, v] of creations) {
+      if (v.every((t) => now - t >= DEMO_COPY_CREATE_WINDOW_MS)) creations.delete(k);
+    }
+  }
+}
 
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 export function validDemoSessionId(id: string | null | undefined): id is string {
@@ -201,35 +248,46 @@ async function sweepDemoSessions(now: number, keepId: string): Promise<void> {
 
 /**
  * 데모 읽기용 연결 — 이 세션의 복사본이 이미 있으면 그것을, 없으면 원본을 돌려준다.
- * 읽기만으로 복사본을 만들지는 않는다.
+ * 읽기만으로 복사본을 만들지는 않는다. 복사본을 읽으면 마지막 사용 시각을
+ * 갱신해, 상한 정리(LRU)에서 최근에 본 복사본이 먼저 지워지지 않게 한다.
  */
-export async function getDemoDb(sessionId?: string | null): Promise<DB> {
+export async function getDemoDb(sessionId?: string | null, now = Date.now()): Promise<DB> {
   if (!demoOverlayEnabled() || !validDemoSessionId(sessionId)) return getDb();
   const s = demoSessions().get(sessionId);
   if (!s) return getDb();
-  if (Date.now() - s.lastUsed > DEMO_SESSION_TTL_MS) {
+  if (now - s.lastUsed > DEMO_SESSION_TTL_MS) {
     await disposeDemoSession(sessionId);
     return getDb();
   }
-  s.lastUsed = Date.now();
+  s.lastUsed = now;
   return s.db;
 }
 
 /**
  * 데모 쓰기용 연결 — 세션 복사본이 없으면 원본을 복사해 만든다.
  * 오버레이가 꺼져 있으면 원본 연결을 그대로 돌려준다(로컬 쓰기 가능/PG).
+ * 새 복사본을 만들 때만 opts.ip로 IP별 생성 제한을 건다(넘으면
+ * DemoSessionLimitError — 이때 기존 복사본은 하나도 지우지 않는다).
+ * ip를 주지 않으면 내부 호출로 보고 제한하지 않는다(공유 sandbox 복사본 등).
  */
-export async function getDemoDbForWrite(sessionId: string): Promise<DB> {
+export async function getDemoDbForWrite(
+  sessionId: string,
+  opts: { ip?: string; now?: number } = {},
+): Promise<DB> {
   if (!demoOverlayEnabled()) return getDb();
   if (!validDemoSessionId(sessionId)) throw new Error('데모 세션 id가 올바르지 않습니다');
+  const now = opts.now ?? Date.now();
   const sessions = demoSessions();
   const existing = sessions.get(sessionId);
-  if (existing && Date.now() - existing.lastUsed <= DEMO_SESSION_TTL_MS) {
-    existing.lastUsed = Date.now();
+  if (existing && now - existing.lastUsed <= DEMO_SESSION_TTL_MS) {
+    existing.lastUsed = now;
     return existing.db;
   }
+  // 제한 검사를 정리(sweep)보다 먼저 한다 — 막힌 요청이 다른 방문자의
+  // 복사본을 지우는 일이 없게. 생성 실패 시에도 카운터는 남긴다(백업 반복 방지).
+  if (opts.ip) recordDemoCopyCreation(opts.ip, now);
   if (existing) await disposeDemoSession(sessionId);
-  await sweepDemoSessions(Date.now(), sessionId);
+  await sweepDemoSessions(now, sessionId);
 
   const dir = demoTmpDir();
   mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
@@ -241,14 +299,15 @@ export async function getDemoDbForWrite(sessionId: string): Promise<DB> {
     await base.raw.backup(/*turbopackIgnore: true*/ path);
     return SqliteSql.open(path);
   })();
-  sessions.set(sessionId, { db: created, path, lastUsed: Date.now() });
+  sessions.set(sessionId, { db: created, path, lastUsed: now });
   created.catch(() => {
     if (sessions.get(sessionId)?.db === created) sessions.delete(sessionId);
   });
   return created;
 }
 
-/** 테스트·종료용 — 세션 복사본을 모두 닫고 지운다 */
+/** 테스트·종료용 — 세션 복사본을 모두 닫고 지우며, IP별 생성 카운터도 비운다 */
 export async function closeDemoSessions(): Promise<void> {
   for (const id of [...demoSessions().keys()]) await disposeDemoSession(id);
+  demoCreations().clear();
 }

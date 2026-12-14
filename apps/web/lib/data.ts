@@ -1,7 +1,7 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
 import {
   type DB,
+  DemoSessionLimitError,
   getCtx,
   getDb,
   getDemoDb,
@@ -16,7 +16,14 @@ import {
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { requireAdminSameOrigin, sameOrigin } from './admin-auth';
-import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, demoOverlayEnabled, validDemoSessionId } from './demo-session';
+import {
+  DEMO_COOKIE,
+  DEMO_COOKIE_MAX_AGE,
+  demoOverlayEnabled,
+  issueDemoSessionId,
+  verifiedDemoSessionId,
+} from './demo-session';
+import { clientIp } from './http';
 
 export { DEMO_COOKIE, demoOverlayEnabled };
 
@@ -65,24 +72,31 @@ export async function db(): Promise<DB> {
   return getDemoDb(await demoSessionId());
 }
 
-/** 데모 세션 쿠키 값(읽기 전용 배포의 방문자별 임시 복사본 구분) */
+/**
+ * 데모 세션 내부 id(읽기 전용 배포의 방문자별 임시 복사본 구분).
+ * 서버가 HMAC 서명해 발급한 쿠키만 유효하다 — 서명이 틀리면 null이라
+ * 읽기에서는 공유 원본을 보고, 쓰기에서는 새로 발급받는다.
+ */
 export async function demoSessionId(): Promise<string | null> {
-  const v = (await cookies()).get(DEMO_COOKIE)?.value;
-  return validDemoSessionId(v) ? v : null;
+  return verifiedDemoSessionId((await cookies()).get(DEMO_COOKIE)?.value);
 }
 
 /**
  * 저장하는 라우트가 쓰는 연결. 데모 모드 + 오버레이면 이 방문자의 임시 복사본
- * (없으면 지금 만든다)에 쓰고, 그 외에는 db()와 같다. 쿠키가 없으면 새로 발급한다
- * (보통은 프록시가 먼저 심는다).
+ * (없으면 지금 만든다)에 쓰고, 그 외에는 db()와 같다. 쿠키가 없거나 서명이
+ * 틀리면 새로 발급한다(보통은 프록시가 먼저 심는다).
+ * 새 복사본 생성이 IP별 제한을 넘으면 DemoSessionLimitError를 던진다 —
+ * 라우트는 demoCopyLimitResponse로 429 + 안내를 응답하고, 그 방문자는
+ * 복사본이 생길 때까지 공유 읽기 전용 데모를 본다.
  */
-export async function writableDb(): Promise<DB> {
+export async function writableDb(req?: Request): Promise<DB> {
   if ((await currentMode()) === 'workspace' || !demoOverlayEnabled()) return db();
   let id = await demoSessionId();
   if (!id) {
-    id = randomUUID();
+    const token = issueDemoSessionId();
+    id = verifiedDemoSessionId(token)!;
     try {
-      (await cookies()).set(DEMO_COOKIE, id, {
+      (await cookies()).set(DEMO_COOKIE, token, {
         httpOnly: true,
         sameSite: 'lax',
         secure: Boolean(process.env.VERCEL),
@@ -93,23 +107,46 @@ export async function writableDb(): Promise<DB> {
       // 라우트 핸들러 밖이면 쿠키를 못 심는다 — 이번 요청만 복사본을 쓴다
     }
   }
-  return getDemoDbForWrite(id);
+  return getDemoDbForWrite(id, { ip: req ? clientIp(req) : undefined });
+}
+
+/** DemoSessionLimitError면 429 + 안내 응답, 아니면 null(라우트가 다시 던진다) */
+export function demoCopyLimitResponse(e: unknown): Response | null {
+  if (!(e instanceof DemoSessionLimitError)) return null;
+  return NextResponse.json(
+    { error: e.message, code: 'demo_copy_limit' },
+    { status: 429, headers: { 'retry-after': String(e.retryAfterSec) } },
+  );
 }
 
 /**
- * 기계 연동(post-call 보고·sandbox 수집) 쓰기 연결. 쿠키를 들고 온 브라우저면 그
- * 세션 복사본에, 쿠키 없는 기계 호출이면 공유 sandbox 복사본 하나에 쓴다 —
- * 호출마다 복사본을 만들면 임시 폴더가 금방 찬다.
+ * 기계 연동(post-call 보고·sandbox 수집) 쓰기 연결. 서명된 쿠키를 들고 온
+ * 브라우저면 그 세션 복사본에, 쿠키가 없거나 서명이 틀린 기계 호출이면 공유
+ * sandbox 복사본 하나에 쓴다 — 호출마다 복사본을 만들면 임시 폴더가 금방 찬다.
+ * 방문자 복사본 생성이 IP별 제한을 넘으면 공유 sandbox 복사본으로 응답한다.
  */
 export async function machineWritableDb(req: Request): Promise<DB> {
   if (!demoOverlayEnabled()) return getDb();
   const header = req.headers.get('cookie') ?? '';
-  const id = header
+  const raw = header
     .split(';')
     .map((p) => p.trim())
     .find((p) => p.startsWith(`${DEMO_COOKIE}=`))
     ?.slice(DEMO_COOKIE.length + 1);
-  return getDemoDbForWrite(validDemoSessionId(id) ? id : 'machine-sandbox');
+  let token = raw;
+  try {
+    token = raw ? decodeURIComponent(raw) : raw;
+  } catch {
+    // 인코딩이 깨진 쿠키는 서명 검증에서 떨어진다
+  }
+  const id = verifiedDemoSessionId(token);
+  if (!id) return getDemoDbForWrite('machine-sandbox');
+  try {
+    return await getDemoDbForWrite(id, { ip: clientIp(req) });
+  } catch (e) {
+    if (e instanceof DemoSessionLimitError) return getDemoDbForWrite('machine-sandbox');
+    throw e;
+  }
 }
 
 /**

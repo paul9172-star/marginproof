@@ -1,6 +1,6 @@
-import { rebuildGuardrailEvents, saveGuardrailRule } from '@marginproof/db';
+import { type DB, rebuildGuardrailEvents, saveGuardrailRule } from '@marginproof/db';
 import { NextResponse } from 'next/server';
-import { requireDemoWriteAccess, writableDb } from '@/lib/data';
+import { demoCopyLimitResponse, requireDemoWriteAccess, writableDb } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
@@ -14,7 +14,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const read = await readJson(req, LIMITS.write.maxBytes);
   if (!read.ok) return read.res;
   const { id } = await params;
-  const d = await writableDb();
+  let d: DB;
+  try {
+    d = await writableDb(req);
+  } catch (e) {
+    const limited = demoCopyLimitResponse(e);
+    if (limited) return limited;
+    throw e;
+  }
   const r = await saveGuardrailRule(d, read.value, Number(id));
   if (!r.ok) return NextResponse.json({ errors: r.errors }, { status: r.notFound ? 404 : 400 });
   const events = await rebuildGuardrailEvents(d);
