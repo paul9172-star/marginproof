@@ -21,8 +21,6 @@ export const LIMITS = {
   imports: { maxBytes: 21_000_000, perMinute: 20 },
   /** 규칙·설정 저장, 미리보기, 시뮬레이션 */
   write: { maxBytes: 64_000, perMinute: 60 },
-  /** 프록시 pre/post-call 호출(요청마다 1회) — 키 조회·DB 전에 IP로 거는 제한 */
-  guardrail: { ipPerMinute: 600 },
 } as const;
 
 type Fail = { ok: false; res: Response };
@@ -152,9 +150,53 @@ function sweep(now: number) {
   for (const [k, v] of buckets) if (now - v.start >= WINDOW) buckets.delete(k);
 }
 
+// ── 로그인 실패 지연(거부 대신 느리게) ─────────────────────────────
+// 프록시 IP를 신뢰하지 않으면 clientIp가 모두 'local'이라, 횟수 제한으로
+// 거절하면 공격자가 관리자까지 잠글 수 있다. 그래서 실패만 세고, 한도를
+// 넘으면 응답을 늦춘다 — 올바른 비밀번호는 늦어도 결국 통과한다.
+const failG = globalThis as unknown as { __mpLoginFail?: Map<string, { start: number; n: number }> };
+failG.__mpLoginFail ??= new Map();
+const failBuckets = failG.__mpLoginFail;
+const FAIL_WINDOW = 10 * 60_000;
+/** 이 횟수까지는 지연 없이, 넘으면 실패 1회당 단위 지연이 붙는다 */
+export const LOGIN_FREE_FAILURES = 10;
+
+/** 실패 횟수 → 지연(ms). 기본 단위 500ms, 최대 5초 */
+export function loginFailureDelayMs(failures: number, unitMs = 500): number {
+  if (failures <= LOGIN_FREE_FAILURES) return 0;
+  return Math.min(10 * unitMs, (failures - LOGIN_FREE_FAILURES) * unitMs);
+}
+
+function currentFailures(id: string, now: number): number {
+  const b = failBuckets.get(id);
+  if (!b || now - b.start >= FAIL_WINDOW) return 0;
+  return b.n;
+}
+
+/** 지금까지 쌓인 실패에 대한 지연(ms). 테스트에서는 환경 변수로 단위를 줄인다 */
+export function loginDelayMs(id: string, now = Date.now()): number {
+  const unit = Number(process.env.MARGINPROOF_ADMIN_LOGIN_DELAY_UNIT_MS);
+  return loginFailureDelayMs(currentFailures(id, now), Number.isFinite(unit) && unit >= 0 ? unit : 500);
+}
+
+export function noteLoginFailure(id: string, now = Date.now()): number {
+  const n = currentFailures(id, now) + 1;
+  const b = failBuckets.get(id);
+  failBuckets.set(id, { start: b && now - b.start < FAIL_WINDOW ? b.start : now, n });
+  if (failBuckets.size > 10_000) {
+    for (const [k, v] of failBuckets) if (now - v.start >= FAIL_WINDOW) failBuckets.delete(k);
+  }
+  return n;
+}
+
+export function clearLoginFailures(id: string) {
+  failBuckets.delete(id);
+}
+
 /** 테스트용 */
 export function resetRateLimits() {
   buckets.clear();
+  failBuckets.clear();
 }
 
 // ── 수집 API 키 → 어디에 저장할지 ─────────────────────────────────

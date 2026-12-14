@@ -75,6 +75,7 @@ curl -X POST localhost:3000/api/v1/ingest/events -H "x-api-key: $MARGINPROOF_KEY
 - 날짜는 이벤트 시각의 **한국 날짜**로 집계하고, 저장 즉시 화면에 반영됩니다.
 - 금지 필드(`prompt`, `messages`, `email` 등)는 저장하지 않고 `dropped`로 알려 줍니다.
 - 예전 개발용 고정 키 `mp_local_dev`는 더 이상 기본으로 받지 않습니다. 시험용이 필요하면 `MARGINPROOF_INGEST_KEY`를 설정하세요(화면에 안 나오는 `sandbox`에 저장).
+- 가드레일 프록시 연동도 같은 키를 씁니다. `POST /api/v1/guardrails/check`·`/report`에 `x-api-key: $MARGINPROOF_KEY`를 보내면 워크스페이스 데이터로 판단·저장합니다. **키 없이 부르면 check는 데모 데이터로 판단**하고, report는 공개 데모 배포에서만 세션 복사본에 저장됩니다(그 밖의 배포에서는 401).
 
 ### B. CSV(지난 기록 한 번에)
 

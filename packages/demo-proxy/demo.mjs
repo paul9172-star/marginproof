@@ -14,11 +14,17 @@
  * 사용법:
  *   pnpm dev            # 다른 터미널에서 Marginproof 실행(기본 http://localhost:3000)
  *   pnpm --filter @marginproof/demo-proxy demo
- * 환경변수: MARGINPROOF_URL, UPSTREAM_URL, OPENAI_API_KEY, DEMO_NORMAL_USER, DEMO_DEFICIT_USER
+ * 환경변수: MARGINPROOF_URL, MARGINPROOF_API_KEY, UPSTREAM_URL, OPENAI_API_KEY, DEMO_NORMAL_USER, DEMO_DEFICIT_USER
+ *  - MARGINPROOF_API_KEY(mp_live_…)가 있으면 check·report에 x-api-key로 보낸다.
+ *    키가 있으면 report가 워크스페이스에 저장되고, 없으면 공개 데모 배포에서만
+ *    세션 복사본에 저장된다(그 밖의 배포는 401). check는 키 없이 부르면
+ *    데모 데이터로 판단한다.
  */
 import { startMockUpstream } from './mock-upstream.mjs';
 
 const MP = process.env.MARGINPROOF_URL ?? 'http://localhost:3000';
+const mpKey = process.env.MARGINPROOF_API_KEY?.trim();
+const mpHeaders = { 'content-type': 'application/json', ...(mpKey ? { 'x-api-key': mpKey } : {}) };
 const realKey = process.env.OPENAI_API_KEY?.trim();
 const upstream = process.env.UPSTREAM_URL ?? (realKey ? 'https://api.openai.com' : null);
 // 데모 데이터(seed=42) 기준: 정상 유저 / 적자 유저의 shortId
@@ -28,7 +34,7 @@ const DEFICIT = process.env.DEMO_DEFICIT_USER ?? '9515';
 async function check(user, mode) {
   const r = await fetch(`${MP}/api/v1/guardrails/check`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: mpHeaders,
     body: JSON.stringify({ user_ref: user, service: 'resume', model: 'gpt-4o', mode }),
   });
   return { status: r.status, body: await r.json() };
@@ -49,7 +55,7 @@ async function callUpstream(base, model) {
 async function report(userRef, model, usage) {
   const r = await fetch(`${MP}/api/v1/guardrails/report`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: mpHeaders,
     body: JSON.stringify({
       user_ref: userRef,
       service: 'resume',
@@ -94,6 +100,11 @@ if (!upstreamBase) {
   console.log(`[demo] 실제 업스트림 사용: ${upstreamBase}`);
 }
 console.log(`[demo] Marginproof: ${MP} (데모 데이터는 가상 회사 하루마켓, seed=42)`);
+console.log(
+  mpKey
+    ? '[demo] MARGINPROOF_API_KEY 있음 — report는 워크스페이스에 저장됩니다'
+    : '[demo] MARGINPROOF_API_KEY 없음 — report는 공개 데모에서만 저장됩니다',
+);
 
 try {
   const a = await scenario('정상 유저 요청', NORMAL, 'downgrade', upstreamBase);

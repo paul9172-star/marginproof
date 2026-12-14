@@ -66,7 +66,13 @@ ${sdk}
 
 // 앱 코드 (packages/sdk)
 const mp = new Marginproof({ key: process.env.MARGINPROOF_KEY!, endpoint: process.env.MARGINPROOF_ENDPOINT, service: 'support-bot', userSalt: process.env.MARGINPROOF_SALT });
-const res = await mp.track({ traceId, userId }, () => openai.chat.completions.create({ model: 'gpt-4o-mini', messages }));`}</pre>
+const res = await mp.track({ traceId, userId }, () => openai.chat.completions.create({ model: 'gpt-4o-mini', messages }));
+
+# 가드레일 프록시 연동 (pre-call 판단 + post-call 보고, 같은 키를 x-api-key로)
+curl -X POST ${origin}/api/v1/guardrails/check -H "x-api-key: $MARGINPROOF_KEY" -H 'content-type: application/json' \
+  -d '{"user_ref":"<64자 hex>","service":"support-bot","model":"gpt-4o","mode":"downgrade"}'
+curl -X POST ${origin}/api/v1/guardrails/report -H "x-api-key: $MARGINPROOF_KEY" -H 'content-type: application/json' \
+  -d '{"user_ref":"<64자 hex>","service":"support-bot","model":"gpt-4o","input_tokens":1000,"output_tokens":300}'`}</pre>
         </div>
       )}
       {keys.length > 0 && (
@@ -123,8 +129,10 @@ const res = await mp.track({ traceId, userId }, () => openai.chat.completions.cr
         </button>
       </div>
       <p className="text-[12px] text-muted">
-        키는 해시만 저장하므로 잃어버리면 다시 볼 수 없습니다 — 새로 발급하고 옛 키를 폐기하세요. 수집 주소:{' '}
-        <code>{origin}/api/v1/ingest/events</code> · 설치·코드 예제는{' '}
+        키는 해시만 저장하므로 잃어버리면 다시 볼 수 없습니다 — 새로 발급하고 옛 키를 폐기하세요. 같은 키를{' '}
+        <code>x-api-key</code> 헤더로 보내면 가드레일 판단(check)·보고(report)도 워크스페이스 기준으로
+        동작합니다. 키 없이 부르면 check는 데모 데이터로 판단하고, report는 공개 데모 배포에서만 저장됩니다.
+        수집 주소: <code>{origin}/api/v1/ingest/events</code> · 설치·코드 예제는{' '}
         <a href="/guide" className="text-accent hover:underline">
           연동 가이드
         </a>

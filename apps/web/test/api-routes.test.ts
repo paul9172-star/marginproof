@@ -385,19 +385,28 @@ describe('가드레일 프록시 연동(check/report)', () => {
     expect((await check(json('/guardrails/check', {}))).status).toBe(400);
   });
 
-  it('report: 토큰 보고를 sandbox에 저장한다', async () => {
+  it('report: 키 없으면(오버레이 꺼짐) 401, 틀린 키도 401, 개발 키는 sandbox에 저장한다', async () => {
     const { POST: report } = await import('@/app/api/v1/guardrails/report/route');
-    const r = await (
-      await report(
-        json('/guardrails/report', {
-          user_ref: 'a'.repeat(64),
-          service: 'resume',
-          model: 'gpt-4o',
-          input_tokens: 100,
-          output_tokens: 50,
-        }),
-      )
-    ).json();
+    const body = {
+      user_ref: 'a'.repeat(64),
+      service: 'resume',
+      model: 'gpt-4o',
+      input_tokens: 100,
+      output_tokens: 50,
+    };
+    const savedOverlay = process.env.MARGINPROOF_DEMO_OVERLAY;
+    process.env.MARGINPROOF_DEMO_OVERLAY = '0';
+    try {
+      expect((await report(json('/guardrails/report', body))).status).toBe(401);
+      expect((await report(json('/guardrails/report', body, { 'x-api-key': 'mp_live_nope' }))).status).toBe(
+        401,
+      );
+      expect((await report(json('/guardrails/report', body, { 'x-api-key': 'wrong' }))).status).toBe(401);
+    } finally {
+      if (savedOverlay === undefined) delete process.env.MARGINPROOF_DEMO_OVERLAY;
+      else process.env.MARGINPROOF_DEMO_OVERLAY = savedOverlay;
+    }
+    const r = await (await report(json('/guardrails/report', body, KEY))).json();
     expect(r.persisted).toBe(true);
     expect(r.tenant).toBe('sandbox');
   });

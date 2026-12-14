@@ -8,7 +8,7 @@ import {
   sameOrigin,
   verifyAdminPassword,
 } from '@/lib/admin-auth';
-import { clientIp, rateLimit, readJson } from '@/lib/http';
+import { clearLoginFailures, clientIp, loginDelayMs, noteLoginFailure, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,14 +34,19 @@ export async function POST(req: Request) {
   if (!sameOrigin(req)) {
     return NextResponse.json({ error: '같은 출처의 요청만 받습니다' }, { status: 403, headers: noStore });
   }
-  const limited = rateLimit('admin-login', clientIp(req), 10);
-  if (limited) return limited.res;
   const read = await readJson(req, 4_096);
   if (!read.ok) return read.res;
+  // 실패가 쌓인 클라이언트는 거절하지 않고 늦춘다 — clientIp가 모두 'local'로
+  // 묶이는 배포에서 공격자가 관리자까지 잠그는 일을 막기 위해서다.
+  const ip = clientIp(req);
+  const delay = loginDelayMs(ip);
+  if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
   const password = (read.value as { password?: unknown } | null)?.password;
   if (!verifyAdminPassword(password)) {
+    noteLoginFailure(ip);
     return NextResponse.json({ error: '비밀번호가 올바르지 않습니다' }, { status: 401, headers: noStore });
   }
+  clearLoginFailures(ip);
   const token = createAdminSessionToken();
   if (!token) {
     return NextResponse.json({ error: '세션을 만들 수 없습니다' }, { status: 500, headers: noStore });

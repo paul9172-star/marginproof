@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { POST as login, DELETE as logout, GET as sessionStatus } from '@/app/api/v1/admin/session/route';
 import { POST as createRule } from '@/app/api/v1/guardrails/route';
 import { POST as setMode } from '@/app/api/v1/workspace/mode/route';
@@ -12,7 +12,7 @@ import {
   safeNextPath,
   verifyAdminSessionToken,
 } from '@/lib/admin-auth';
-import { resetRateLimits } from '@/lib/http';
+import { loginDelayMs, loginFailureDelayMs, resetRateLimits } from '@/lib/http';
 import { proxy } from '../proxy';
 
 const originalPassword = process.env.ADMIN_PASSWORD;
@@ -175,5 +175,45 @@ describe('보호 범위', () => {
     expect(isProtectedAdminPage('/overview', 'demo')).toBe(false);
     expect(isProtectedAdminPage('/overview', 'workspace')).toBe(true);
     expect(isProtectedAdminPage('/settings', 'demo')).toBe(true);
+  });
+});
+
+describe('로그인 실패 지연(M3)', () => {
+  it('지연은 실패 횟수에 비례해 늘고 최대 5초다', () => {
+    expect(loginFailureDelayMs(10)).toBe(0);
+    expect(loginFailureDelayMs(11)).toBe(500);
+    expect(loginFailureDelayMs(15)).toBe(2_500);
+    expect(loginFailureDelayMs(100)).toBe(5_000);
+  });
+
+  it('공격자가 20번 틀린 뒤에도 올바른 비밀번호는 성공하고 카운터가 리셋된다', async () => {
+    process.env.ADMIN_PASSWORD = 'correct horse battery';
+    process.env.MARGINPROOF_ADMIN_LOGIN_DELAY_UNIT_MS = '1';
+    resetRateLimits();
+    try {
+      for (let i = 0; i < 20; i++) {
+        expect((await login(json('/api/v1/admin/session', { password: 'wrong' }))).status).toBe(401);
+      }
+      expect(loginDelayMs('local')).toBeGreaterThan(0);
+      const ok = await login(json('/api/v1/admin/session', { password: 'correct horse battery' }));
+      expect(ok.status).toBe(200);
+      expect(loginDelayMs('local')).toBe(0);
+    } finally {
+      delete process.env.MARGINPROOF_ADMIN_LOGIN_DELAY_UNIT_MS;
+    }
+  });
+
+  it('12자보다 짧은 비밀번호는 경고를 남긴다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    process.env.ADMIN_PASSWORD = 'short';
+    vi.resetModules();
+    try {
+      const fresh = await import('@/lib/admin-auth');
+      expect(fresh.adminAuthConfigured()).toBe(true);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('12자보다 짧습니다'));
+    } finally {
+      warn.mockRestore();
+      vi.resetModules();
+    }
   });
 });

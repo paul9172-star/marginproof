@@ -224,7 +224,7 @@ describe('기계 연동 유지', () => {
         await guardrailReport(
           request('/guardrails/report', {
             method: 'POST',
-            headers: { 'content-type': 'text/plain' },
+            headers: { 'content-type': 'text/plain', 'x-api-key': 'mp_local_dev' },
             body: '{}',
           }),
         )

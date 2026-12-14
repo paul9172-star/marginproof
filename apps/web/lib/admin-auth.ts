@@ -18,9 +18,16 @@ export { sameOrigin };
 export const ADMIN_COOKIE = 'mp_admin';
 export const ADMIN_SESSION_SECONDS = 60 * 60 * 12;
 
+let warnedShortPassword = false;
+
 function adminPassword(): string | null {
   const password = process.env.ADMIN_PASSWORD;
-  return password ? password : null;
+  if (!password) return null;
+  if (password.length < 12 && !warnedShortPassword) {
+    warnedShortPassword = true;
+    console.warn('[marginproof] ADMIN_PASSWORD가 12자보다 짧습니다. 더 긴 비밀번호를 권장합니다.');
+  }
+  return password;
 }
 
 export function adminAuthConfigured(): boolean {
