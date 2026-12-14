@@ -6,6 +6,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { requireJsonContentType } from './csrf';
 
 export const LIMITS = {
   /** 이벤트 500건 × 약 1KB에 여유를 둔 값 */
@@ -90,8 +91,14 @@ export async function readText(req: Request, maxBytes: number): Promise<{ ok: tr
   return b.ok ? { ok: true, text: new TextDecoder().decode(b.bytes) } : b;
 }
 
-/** JSON 본문. 크기 초과 413, 형식 오류는 value=null(각 라우트가 400으로 처리) */
+/**
+ * JSON 본문. Content-Type이 application/json이 아니면 본문을 읽지 않고 415,
+ * 크기 초과 413, JSON 형식 오류는 value=null(각 라우트가 400으로 처리).
+ * text/plain 단순 요청으로 JSON을 밀어 넣는 CSRF를 여기서 끊는다.
+ */
 export async function readJson(req: Request, maxBytes: number): Promise<{ ok: true; value: unknown } | Fail> {
+  const denied = requireJsonContentType(req);
+  if (denied) return { ok: false, res: denied };
   const t = await readText(req, maxBytes);
   if (!t.ok) return t;
   try {

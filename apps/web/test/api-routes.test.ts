@@ -304,7 +304,7 @@ describe('보호: 본문 크기·호출 횟수·키 비교', () => {
     }
     const pr = new Request(`${URL0}/pr/analyze`, {
       method: 'POST',
-      headers: { 'content-length': '7000000' },
+      headers: { 'content-length': '7000000', 'content-type': 'application/json' },
       body: '{}',
     });
     expect((await analyzePr(pr)).status).toBe(413);

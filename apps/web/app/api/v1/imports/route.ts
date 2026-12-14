@@ -1,6 +1,7 @@
 import { analyzeCsv } from '@marginproof/core';
 import { getCtx, loadPriceBook } from '@marginproof/db';
 import { NextResponse } from 'next/server';
+import { requireMultipartContentType, requireSameOrigin } from '@/lib/csrf';
 import { csvOptions, decodeCsv } from '@/lib/csv';
 import { db } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit } from '@/lib/http';
@@ -10,6 +11,8 @@ const MAX_BYTES = 20 * 1024 * 1024;
 
 /** POST /v1/imports — CSV 업로드 즉시 분석(저장하지 않음). 저장은 POST /v1/workspace/usage */
 export async function POST(req: Request) {
+  const denied = requireSameOrigin(req) ?? requireMultipartContentType(req);
+  if (denied) return denied;
   const limited = rateLimit('imports', clientIp(req), LIMITS.imports.perMinute);
   if (limited) return limited.res;
   // formData()는 본문 전체를 메모리에 읽으므로 먼저 Content-Length로 거른다

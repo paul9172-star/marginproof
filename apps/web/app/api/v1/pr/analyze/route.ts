@@ -2,6 +2,7 @@ import { getTraceProfile, savePrCheck } from '@marginproof/db';
 import { analyzeDiff, parseConfig, profileFromConfig } from '@marginproof/pr-bot';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireSameOrigin } from '@/lib/csrf';
 import { db, requireDemoWriteAccess, writableDb } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
@@ -23,6 +24,9 @@ const Body = z.object({
 
 /** POST /v1/pr/analyze — PR diff 분석(봇·CLI·화면 공통). 실측 프로파일 우선, 없으면 config의 수동 프로파일 */
 export async function POST(req: Request) {
+  // 화면·CLI 공통 API라 Origin 없는 기계 호출은 받되, 다른 출처 브라우저 요청은 막는다.
+  const denied = requireSameOrigin(req);
+  if (denied) return denied;
   const limited = rateLimit('pr-analyze', clientIp(req), LIMITS.prAnalyze.perMinute);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.prAnalyze.maxBytes);

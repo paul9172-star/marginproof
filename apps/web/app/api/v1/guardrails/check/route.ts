@@ -1,6 +1,7 @@
 import { getServiceSummaries, getUserMargins } from '@marginproof/db';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/data';
+import { LIMITS, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,12 +22,19 @@ export const dynamic = 'force-dynamic';
  * 게이트웨이가 하고, 시연은 packages/demo-proxy(목 업스트림)를 참고.
  */
 export async function POST(req: Request) {
-  let body: { user_ref?: unknown; user_id?: unknown; service?: unknown; model?: unknown; mode?: unknown };
-  try {
-    body = (await req.json()) as typeof body;
-  } catch {
+  // 기계 연동이라 출처 검사는 하지 않지만, JSON Content-Type은 강제한다.
+  const read = await readJson(req, LIMITS.write.maxBytes);
+  if (!read.ok) return read.res;
+  if (!read.value || typeof read.value !== 'object' || Array.isArray(read.value)) {
     return NextResponse.json({ error: 'JSON 본문이 필요합니다' }, { status: 400 });
   }
+  const body = read.value as {
+    user_ref?: unknown;
+    user_id?: unknown;
+    service?: unknown;
+    model?: unknown;
+    mode?: unknown;
+  };
   const userRef =
     typeof body.user_ref === 'string' ? body.user_ref : typeof body.user_id === 'string' ? body.user_id : '';
   if (!userRef) return NextResponse.json({ error: 'user_ref가 필요합니다' }, { status: 400 });

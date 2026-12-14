@@ -7,6 +7,7 @@ import {
   safeNextPath,
   verifyAdminSessionToken,
 } from './lib/admin-auth';
+import { requireBrowserWriteRequest } from './lib/csrf';
 import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, demoOverlayEnabled, validDemoSessionId } from './lib/demo-session';
 
 const MODE_COOKIE = 'mp_ws';
@@ -30,6 +31,10 @@ export function proxy(req: NextRequest) {
     }
     return res;
   };
+
+  // CSRF 방어는 관리자 인증 설정과 무관하다. 기계 연동은 csrf.ts에서 제외한다.
+  const csrfDenied = requireBrowserWriteRequest(req);
+  if (csrfDenied) return csrfDenied;
 
   if (!adminAuthConfigured()) return withDemoCookie(NextResponse.next());
 

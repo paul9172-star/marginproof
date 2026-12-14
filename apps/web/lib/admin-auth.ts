@@ -10,7 +10,10 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { sameOrigin, sameOriginForbidden } from './csrf';
 import { safeEqual } from './http';
+
+export { sameOrigin };
 
 export const ADMIN_COOKIE = 'mp_admin';
 export const ADMIN_SESSION_SECONDS = 60 * 60 * 12;
@@ -101,25 +104,12 @@ export function requireAdmin(req?: Request): Response | null {
 }
 
 /**
- * 쿠키 인증의 CSRF 방어. SameSite=Lax에 더해, Origin이 있는 브라우저 요청은
- * 같은 출처일 때만 받는다. Origin이 없는 서버·CLI 요청은 쿠키를 들고 오지 않으므로
- * 이 검사만으로는 막지 않는다(세션 검사는 별도로 한다).
+ * 관리자 인증 여부와 무관하게 출처를 먼저 검사한다. ADMIN_PASSWORD가 없는
+ * 로컬 실행에서도 다른 사이트가 localhost 쓰기 API를 조작하면 안 된다.
+ * 세션 검사는 그다음이다.
  */
-export function sameOrigin(req: Request): boolean {
-  const origin = req.headers.get('origin');
-  if (!origin) return true;
-  try {
-    return new URL(origin).origin === new URL(req.url).origin;
-  } catch {
-    return false;
-  }
-}
-
 export function requireAdminSameOrigin(req?: Request): Response | null {
-  if (!adminAuthConfigured()) return null;
-  if (req && !sameOrigin(req)) {
-    return NextResponse.json({ error: '같은 출처의 요청만 받습니다' }, { status: 403 });
-  }
+  if (req && !sameOrigin(req)) return sameOriginForbidden();
   return requireAdmin(req);
 }
 

@@ -2,6 +2,7 @@ import { simulate } from '@marginproof/core';
 import { getSimulatorBase } from '@marginproof/db';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireSameOrigin } from '@/lib/csrf';
 import { db } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
@@ -16,6 +17,8 @@ const Body = z.object({
 
 /** POST /v1/simulations — 화면 시뮬레이터와 같은 core.simulate 계산(1단계는 저장하지 않음) */
 export async function POST(req: Request) {
+  const denied = requireSameOrigin(req);
+  if (denied) return denied;
   const limited = rateLimit('write', clientIp(req), LIMITS.write.perMinute * 5);
   if (limited) return limited.res;
   const read = await readJson(req, LIMITS.write.maxBytes);
