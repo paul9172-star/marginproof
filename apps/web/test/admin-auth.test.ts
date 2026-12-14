@@ -12,7 +12,7 @@ import {
   safeNextPath,
   verifyAdminSessionToken,
 } from '@/lib/admin-auth';
-import { loginDelayMs, loginFailureDelayMs, resetRateLimits } from '@/lib/http';
+import { LOGIN_MAX_IN_FLIGHT, loginDelayMs, loginFailureDelayMs, resetRateLimits } from '@/lib/http';
 import { proxy } from '../proxy';
 
 const originalPassword = process.env.ADMIN_PASSWORD;
@@ -200,6 +200,42 @@ describe('로그인 실패 지연(M3)', () => {
       expect(loginDelayMs('local')).toBe(0);
     } finally {
       delete process.env.MARGINPROOF_ADMIN_LOGIN_DELAY_UNIT_MS;
+    }
+  });
+
+  it('동시에 보낸 시도는 처리 중 슬롯 수만큼만 비밀번호를 확인한다(지연 우회 차단)', async () => {
+    process.env.ADMIN_PASSWORD = 'correct horse battery';
+    process.env.MARGINPROOF_ADMIN_LOGIN_DELAY_UNIT_MS = '20';
+    resetRateLimits();
+    try {
+      for (let i = 0; i < 11; i++) await login(json('/api/v1/admin/session', { password: 'wrong' }));
+      const burst = await Promise.all(
+        Array.from({ length: 10 }, () => login(json('/api/v1/admin/session', { password: 'wrong' }))),
+      );
+      const statuses = burst.map((r) => r.status);
+      expect(statuses.filter((s) => s === 401)).toHaveLength(LOGIN_MAX_IN_FLIGHT);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(10 - LOGIN_MAX_IN_FLIGHT);
+      // 슬롯이 비면 올바른 비밀번호는 통과한다(잠기지 않음)
+      expect((await login(json('/api/v1/admin/session', { password: 'correct horse battery' }))).status).toBe(
+        200,
+      );
+    } finally {
+      delete process.env.MARGINPROOF_ADMIN_LOGIN_DELAY_UNIT_MS;
+    }
+  });
+
+  it('IP를 알 수 있으면 IP당 분당 10회로 자르고, 다른 IP는 영향받지 않는다', async () => {
+    process.env.ADMIN_PASSWORD = 'correct horse battery';
+    process.env.MARGINPROOF_TRUST_PROXY = '1';
+    resetRateLimits();
+    try {
+      const from = (ip: string, password: string) =>
+        login(json('/api/v1/admin/session', { password }, { 'x-forwarded-for': ip }));
+      for (let i = 0; i < 10; i++) expect((await from('203.0.113.9', 'wrong')).status).toBe(401);
+      expect((await from('203.0.113.9', 'wrong')).status).toBe(429);
+      expect((await from('198.51.100.7', 'correct horse battery')).status).toBe(200);
+    } finally {
+      delete process.env.MARGINPROOF_TRUST_PROXY;
     }
   });
 
