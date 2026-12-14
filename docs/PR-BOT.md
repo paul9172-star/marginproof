@@ -66,7 +66,8 @@ pnpm --filter @marginproof/pr-bot cli explain --file src/prompts/refund.ts
    GITHUB_WEBHOOK_SECRET=...
    MARGINPROOF_PUBLIC_URL=https://<도메인>        # 코멘트의 대시보드 링크(선택)
    ```
-5. **테스트 저장소에 App 설치** → 저장소 루트에 `.marginproof.yml`(`service:` 슬러그) 커밋 → 프롬프트를 바꾼 PR을 열어 코멘트·체크 확인
-6. 처음 4주는 `gate: warn`으로 오탐 로그만 모으고, 예측 vs 배포 후 실측 오차(목표 중앙값 ≤15%)를 본 뒤 `block`을 켭니다.
+5. **워크스페이스 준비** — 웹훅은 쿠키가 없어 화면 모드를 알 수 없으므로 내 워크스페이스로 고정됩니다. 먼저 「내 데이터로 시작」으로 워크스페이스를 만들어 두세요(없으면 데모 DB에 쓰지 않고 503). 배포 환경에서는 `DATABASE_URL`(PostgreSQL)이 필요합니다.
+6. **테스트 저장소에 App 설치** → 저장소 루트에 `.marginproof.yml`(`service:` 슬러그) 커밋 → 프롬프트를 바꾼 PR을 열어 코멘트·체크 확인
+7. 처음 4주는 `gate: warn`으로 오탐 로그만 모으고, 예측 vs 배포 후 실측 오차(목표 중앙값 ≤15%)를 본 뒤 `block`을 켭니다.
 
 > 배포 데모(읽기 전용 SQLite)에서는 PR 체크 결과를 DB에 저장할 수 없습니다. 실제 PR 이력을 쌓으려면 PostgreSQL 연결이 먼저 필요합니다(`docs/DEPLOY.md` C절).

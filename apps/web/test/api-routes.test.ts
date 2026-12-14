@@ -3,6 +3,7 @@
  * 정상 경로는 e2e가 보므로, 여기서는 잘못된 입력·경계값·보안 경로를 본다.
  */
 import { createHmac } from 'node:crypto';
+import { getDb } from '@marginproof/db';
 import { describe, expect, it } from 'vitest';
 import { POST as acceptance } from '@/app/api/v1/acceptance/route';
 import { GET as forecast } from '@/app/api/v1/forecast/route';
@@ -230,6 +231,26 @@ describe('GitHub 웹훅', () => {
           )
         ).status,
       ).toBe(400);
+    } finally {
+      delete process.env.GITHUB_APP_ID;
+      delete process.env.GITHUB_PRIVATE_KEY;
+      delete process.env.GITHUB_WEBHOOK_SECRET;
+    }
+  });
+  it('워크스페이스가 없으면 데모 DB에 쓰지 않고 503 (쿠키 없는 웹훅 고정)', async () => {
+    process.env.GITHUB_APP_ID = '1';
+    process.env.GITHUB_PRIVATE_KEY = 'x';
+    process.env.GITHUB_WEBHOOK_SECRET = secret;
+    try {
+      const demo = await getDb();
+      const before = await demo.get<{ n: number }>('SELECT COUNT(*) AS n FROM pr_checks');
+      const body = JSON.stringify({ action: 'opened', installation: { id: 42 } });
+      const r = await webhook(
+        hook(body, { 'x-hub-signature-256': sign(body), 'x-github-event': 'pull_request' }),
+      );
+      expect(r.status).toBe(503);
+      const after = await demo.get<{ n: number }>('SELECT COUNT(*) AS n FROM pr_checks');
+      expect(after?.n).toBe(before?.n);
     } finally {
       delete process.env.GITHUB_APP_ID;
       delete process.env.GITHUB_PRIVATE_KEY;

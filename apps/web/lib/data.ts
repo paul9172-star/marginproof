@@ -35,6 +35,21 @@ export async function workspaceDb(): Promise<DB> {
 }
 
 /**
+ * 쿠키 없는 기계 연동(GitHub 웹훅 등)용 워크스페이스 연결.
+ * db()는 쿠키가 없으면 데모로 떨어지므로 웹훅이 데모 DB를 오염시킨다 —
+ * 여기서는 워크스페이스로 고정하고, 아직 만들지 않았거나 쓸 수 없는 환경이면
+ * null을 돌려줘 호출 쪽이 데모 폴백 없이 실패하게 한다.
+ */
+export async function machineWorkspaceDb(): Promise<DB | null> {
+  try {
+    const d = await workspaceDb();
+    return (await getWorkspace(d, WORKSPACE_TENANT)) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 서버 컴포넌트·라우트 핸들러가 쓰는 DB — 지금 모드에 맞는 데이터(SQLite 또는 DATABASE_URL의 PostgreSQL).
  * 「내 데이터」인데 워크스페이스를 아직 안 만들었거나 쓸 수 없는 환경이면 데모를 돌려준다 —
  * 그때 레이아웃은 시작 화면만 보여 주지만, Next.js는 페이지 본문도 함께 렌더링하므로 본문이 오류를 던지면 안 된다.
