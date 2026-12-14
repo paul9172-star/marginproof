@@ -60,7 +60,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           </div>
         }
       />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         {/* 서비스 헤더 */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px] text-muted">
           <Badge tone={s.kind === 'internal' ? 'neutral' : 'info'}>

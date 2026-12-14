@@ -53,7 +53,7 @@ export default async function UsersPage({
   return (
     <>
       <Toolbar section="적자 유저 관리" page="유저별 AI 원가 차감 마진" from={ctx.from} to={ctx.to} />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           <div className="rounded-lg border border-line bg-white px-5 py-4">
             <Stat

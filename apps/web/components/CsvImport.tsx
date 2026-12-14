@@ -149,7 +149,7 @@ export function CsvImport({ mode = 'demo' }: { mode?: 'demo' | 'workspace' }) {
           if (f) void analyze(f);
         }}
         className={cx(
-          'rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors',
+          'rounded-lg border-2 border-dashed px-4 py-10 sm:px-6 text-center transition-colors',
           drag ? 'border-accent bg-blue-50/50' : 'border-line bg-white',
         )}
       >
@@ -160,7 +160,7 @@ export function CsvImport({ mode = 'demo' }: { mode?: 'demo' | 'workspace' }) {
         <div className="mt-1 text-[13px] text-muted">
           가입 없이 바로 분석 · UTF-8/CP949 자동 감지 · 20MB 이하 · 서버에 저장하지 않습니다
         </div>
-        <div className="mt-5 flex justify-center gap-2">
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button
             type="button"
             onClick={() => input.current?.click()}

@@ -24,12 +24,12 @@ export function Card({
   return (
     <section id={id} className={cx('rounded-lg border border-line bg-white', className)}>
       {(title || action) && (
-        <header className="flex items-center justify-between gap-4 px-6 pt-5 pb-3">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-5 pb-3 sm:px-6">
           {title && <h2 className="text-[15px] font-semibold text-ink">{title}</h2>}
           {action && <div className="flex items-center gap-2">{action}</div>}
         </header>
       )}
-      <div className={cx(padded && 'px-6 pb-5', !title && padded && 'pt-5')}>{children}</div>
+      <div className={cx(padded && 'px-4 pb-5 sm:px-6', !title && padded && 'pt-5')}>{children}</div>
     </section>
   );
 }
@@ -57,7 +57,7 @@ export function KpiCard({
       </div>
       <div
         className={cx(
-          'mt-3 text-[28px] leading-none font-bold tracking-tight tabular-nums',
+          'mt-3 text-[24px] leading-none sm:text-[28px] font-bold tracking-tight tabular-nums',
           tone === 'positive' && 'text-positive',
           tone === 'loss' && 'text-loss',
           tone === 'default' && 'text-ink',
@@ -68,7 +68,7 @@ export function KpiCard({
       {sub && <div className="mt-3 text-[13px] text-muted">{sub}</div>}
     </>
   );
-  const cls = 'block rounded-lg border border-line bg-white px-6 py-5 transition-colors';
+  const cls = 'block rounded-lg border border-line bg-white px-4 py-5 sm:px-6 transition-colors';
   return href ? (
     <a href={href} className={cx(cls, 'hover:border-slate-300')}>
       {body}
@@ -108,7 +108,7 @@ export function Badge({
     <span
       title={title}
       className={cx(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-medium',
+        'inline-flex max-w-full items-center gap-1 whitespace-normal rounded-md sm:whitespace-nowrap px-2 py-0.5 text-[12px] font-medium',
         tone === 'neutral' && 'bg-slate-100 text-slate-700',
         tone === 'positive' && 'bg-emerald-50 text-emerald-700',
         tone === 'loss' && 'bg-red-50 text-red-700',
@@ -192,7 +192,7 @@ export function Th({
     <th
       scope="col"
       className={cx(
-        'h-10 border-y border-line bg-canvas px-4 text-[12px] font-medium whitespace-nowrap text-muted first:pl-6 last:pr-6',
+        'h-10 border-y border-line bg-canvas px-3 text-[12px] font-medium whitespace-nowrap text-muted first:pl-4 last:pr-4 sm:px-4 sm:first:pl-6 sm:last:pr-6',
         align === 'right' && 'text-right',
         align === 'center' && 'text-center',
         align === 'left' && 'text-left',
@@ -218,7 +218,7 @@ export function Td({
   return (
     <td
       className={cx(
-        'h-11 border-b border-line px-4 whitespace-nowrap text-ink first:pl-6 last:pr-6',
+        'h-11 border-b border-line px-3 whitespace-nowrap text-ink first:pl-4 last:pr-4 sm:px-4 sm:first:pl-6 sm:last:pr-6',
         align === 'right' && 'text-right tabular-nums',
         align === 'center' && 'text-center',
         mono && 'font-mono text-[12px]',

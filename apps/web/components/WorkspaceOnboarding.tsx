@@ -45,7 +45,7 @@ export function WorkspaceOnboarding({ unavailable }: { unavailable: string | nul
     },
   ];
   return (
-    <div className="mx-auto max-w-3xl px-8 py-16">
+    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-8 sm:py-16">
       <div className="flex items-center gap-2 text-[13px] font-medium text-accent">
         <Database className="size-4" aria-hidden />내 데이터
       </div>

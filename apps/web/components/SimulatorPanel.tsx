@@ -78,19 +78,19 @@ export function SimulatorPanel({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-line bg-white p-6">
+      <section className="rounded-lg border border-line bg-white p-4 sm:p-6">
         <h2 className="text-[17px] font-semibold text-ink">모델 교체 및 캐싱 절감 시뮬레이터</h2>
         <div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[1fr_1.35fr]">
           {/* 좌측 컨트롤 */}
-          <div className="rounded-lg border border-line p-5">
-            <div className="flex items-center justify-between">
+          <div className="rounded-lg border border-line p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h3 className="text-[15px] font-semibold">라우팅 비율 조정</h3>
-              <label className="flex items-center gap-2 text-[12px] text-muted">
+              <label className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
                 경량 모델
                 <select
                   value={target}
                   onChange={(e) => setTarget(e.target.value)}
-                  className="h-8 rounded-md border border-line bg-white px-2 text-[12px] text-ink"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2 text-[12px] text-ink sm:flex-none"
                 >
                   {base.candidates.map((c) => (
                     <option key={c.model} value={c.model}>
@@ -293,7 +293,7 @@ export function SimulatorPanel({
       {/* 구독자별 마진 & 가드레일 */}
       {s.kind === 'customer' && (
         <section className="rounded-lg border border-line bg-white">
-          <header className="flex items-center justify-between px-6 pt-5 pb-4">
+          <header className="flex flex-wrap items-center justify-between gap-2 px-4 pt-5 pb-4 sm:px-6">
             <h2 className="text-[17px] font-semibold text-ink">
               구독자별 AI 원가 차감 마진 및 자동 가드레일 현황
             </h2>
@@ -553,7 +553,7 @@ export function ApplyRulesButton({ event = 'mp:apply-rules' }: { event?: string 
     <button
       type="button"
       onClick={() => window.dispatchEvent(new Event(event))}
-      className="inline-flex h-9 items-center rounded-lg bg-ink px-4 text-[13px] font-semibold text-white hover:bg-slate-800"
+      className="inline-flex h-9 shrink-0 items-center rounded-lg bg-ink px-3 text-[13px] font-semibold whitespace-nowrap text-white hover:bg-slate-800 sm:px-4"
     >
       규칙 적용
     </button>

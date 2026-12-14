@@ -14,12 +14,12 @@ export default async function ServicesPage() {
   return (
     <>
       <Toolbar section="서비스별 원가" page="전체 서비스" from={ctx.from} to={ctx.to} />
-      <div className="grid grid-cols-1 gap-4 px-8 py-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 px-4 py-5 sm:px-8 sm:py-6 lg:grid-cols-3">
         {svcs.map((s) => (
           <Link
             key={s.slug}
             href={`/services/${s.slug}`}
-            className="group rounded-lg border border-line bg-white p-6 transition-colors hover:border-slate-300"
+            className="group rounded-lg border border-line bg-white p-4 transition-colors sm:p-6 hover:border-slate-300"
           >
             <div className="flex items-center justify-between">
               <div className="text-[15px] font-semibold text-ink group-hover:text-accent">{s.name}</div>

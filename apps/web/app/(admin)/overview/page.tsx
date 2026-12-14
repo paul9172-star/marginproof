@@ -28,7 +28,7 @@ export default async function OverviewPage() {
   return (
     <>
       <Toolbar section="전사 종합" page="개요" from={o.range.from} to={o.range.to} />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <KpiCard
             label="이번 달 누적 비용"

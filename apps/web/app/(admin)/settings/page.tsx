@@ -32,7 +32,7 @@ export default async function SettingsPage() {
     return (
       <>
         <Toolbar section="설정" page="내 워크스페이스" showGlobal={false} />
-        <div className="px-8 py-6">
+        <div className="px-4 py-5 sm:px-8 sm:py-6">
           <Card title="설정은 「내 데이터」에서 씁니다">
             <p className="mb-4 text-[13px] leading-relaxed text-slate-700">
               지금은 데모(가상 회사 하루마켓)를 보고 있습니다. 데모 숫자는 seed로 고정돼 있어 바꿀 수 없어요.
@@ -67,7 +67,7 @@ export default async function SettingsPage() {
   return (
     <>
       <Toolbar section="설정" page={ws.name} showGlobal={false} />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         <nav className="flex flex-wrap gap-2 text-[12px]" aria-label="설정 목차">
           {[
             ['workspace', '워크스페이스'],

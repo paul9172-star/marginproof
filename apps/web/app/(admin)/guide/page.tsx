@@ -57,7 +57,7 @@ export default async function GuidePage({ searchParams }: { searchParams: Promis
   return (
     <>
       <Toolbar section="연동 가이드" page={doc.title} showGlobal={false} />
-      <div className="flex gap-8 px-8 py-6">
+      <div className="flex gap-8 px-4 py-5 sm:px-8 sm:py-6">
         <nav
           aria-label="문서 목차"
           className="sticky top-24 hidden h-fit w-56 shrink-0 space-y-1 text-[13px] xl:block"

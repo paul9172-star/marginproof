@@ -38,7 +38,7 @@ export default async function SimulatorPage({
           <>
             {options.length > 0 && <ServiceSelect value={slug} options={options} basePath="/simulator" />}
             <span
-              className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-[13px] text-ink"
+              className="hidden h-9 items-center rounded-lg border border-line px-3 text-[13px] text-ink md:inline-flex"
               title={`이번 달 ${ctx.elapsedDays}일 실측 토큰 프로파일을 월(${ctx.monthDays}일)로 환산`}
             >
               <span className="text-slate-500">기준:&nbsp;</span>최근 {ctx.elapsedDays}일 실측 → 월 환산
@@ -47,7 +47,7 @@ export default async function SimulatorPage({
           </>
         }
       />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         {base ? (
           <>
             {base.targetModel && base.targetPriceRatio === null && (

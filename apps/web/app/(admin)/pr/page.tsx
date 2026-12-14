@@ -70,7 +70,7 @@ export default async function PrPage() {
   return (
     <>
       <Toolbar section="PR 원가 감시" page="예측·보정" from={ctx.from} to={ctx.to} />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <div className="rounded-lg border border-line bg-white px-5 py-4">
             <Stat label="분석한 PR" value={`${num(rows.length)}건`} sub="최근 30일" />

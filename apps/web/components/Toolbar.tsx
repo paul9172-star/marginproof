@@ -26,13 +26,13 @@ export async function Toolbar({
 }) {
   const mode = await currentMode();
   return (
-    <div className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-line bg-white/95 px-8 backdrop-blur">
+    <div className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-line bg-white/95 px-4 backdrop-blur sm:gap-4 sm:px-8">
       <nav aria-label="브레드크럼" className="flex min-w-0 items-center gap-2 text-[17px]">
-        <span className="text-slate-500">{section}</span>
-        <span className="text-slate-300">/</span>
+        <span className="hidden shrink-0 text-slate-500 sm:inline">{section}</span>
+        <span className="hidden text-slate-300 sm:inline">/</span>
         <span className="truncate font-semibold text-ink">{page}</span>
       </nav>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex min-w-0 shrink items-center gap-2">
         {extra}
         {showGlobal && from && to && (
           <>
@@ -73,7 +73,7 @@ export async function Toolbar({
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-[13px] font-semibold text-white hover:bg-slate-800"
             >
               <Upload className="size-3.5" aria-hidden />
-              CSV 업로드
+              CSV<span className="hidden sm:inline"> 업로드</span>
             </Link>
           </>
         )}

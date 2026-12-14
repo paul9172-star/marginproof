@@ -17,10 +17,11 @@ export function ZeroPayloadBadge() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-[13px] text-ink hover:bg-slate-50"
+        aria-label="원문 미수집 (Zero-Payload)"
+        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[13px] text-ink hover:bg-slate-50 sm:px-3"
       >
         <Lock className="size-3.5 text-slate-500" aria-hidden />
-        원문 미수집 (Zero-Payload)
+        <span className="hidden sm:inline">원문 미수집 (Zero-Payload)</span>
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex justify-end">

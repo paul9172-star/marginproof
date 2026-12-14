@@ -34,7 +34,7 @@ export default async function BudgetPage() {
   return (
     <>
       <Toolbar section="예산·가드레일" page="예산 소진과 규칙" from={ctx.from} to={ctx.to} />
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 sm:px-8 sm:py-6">
         <Note>
           Marginproof는 게이트웨이가 아닙니다. 규칙이 발동하면 라우팅 변경안과 설정 파일(LiteLLM·웹훅)을
           만들고, 집행은 고객 시스템이 합니다. 자동 강등은 기본 OFF(관찰 모드)입니다.
