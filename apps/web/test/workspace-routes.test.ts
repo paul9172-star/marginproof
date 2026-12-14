@@ -1,6 +1,7 @@
 /** 내 워크스페이스 API — 화면 없이 라우트 함수를 직접 부른다(쿠키는 테스트 저장소) */
 import { createHmac } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { POST as check } from '@/app/api/v1/guardrails/check/route';
 import { POST as ingest } from '@/app/api/v1/ingest/events/route';
 import { GET as overview } from '@/app/api/v1/overview/route';
 import { GET as health } from '@/app/api/v1/workspace/health/route';
@@ -154,6 +155,24 @@ describe('서비스·키·수집', () => {
     expect(ok).toMatchObject({ accepted: 1, total: 1 });
     const o = await (await overview()).json();
     expect(o.services[0].revenueKrw).toBe(19_000);
+  });
+
+  it('가드레일 check: 모드 쿠키로는 실데이터를 못 읽고, 워크스페이스 키가 있어야 한다', async () => {
+    setTestCookie(MODE_COOKIE, 'workspace');
+    const body = { user_ref: ref('kim'), service: 'bot' };
+    // 인증 없는 호출은 쿠키가 workspace여도 데모 데이터로만 판단한다(실유저 매출 노출 방지)
+    const anon = await (await check(json('/guardrails/check', body))).json();
+    expect(anon.reason).toBe('unknown_user_fail_open');
+    expect(anon.revenue_krw).toBeUndefined();
+    expect(
+      (await check(json('/guardrails/check', body, 'POST', { 'x-api-key': 'mp_live_nope' }))).status,
+    ).toBe(401);
+    const { key: proxyKey } = await (await createKey(json('/workspace/keys', { name: 'proxy' }))).json();
+    const real = await (
+      await check(json('/guardrails/check', body, 'POST', { 'x-api-key': proxyKey }))
+    ).json();
+    expect(real.user_ref).toBe(ref('kim'));
+    expect(real.revenue_krw).toBe(19_000);
   });
 });
 

@@ -182,7 +182,7 @@ packages/pr-bot     PR 원가 봇: diff 파서·감지 규칙·예측·게이트
 
 LiteLLM 같은 게이트웨이가 요청 전에 물어보는 판단 API와, 요청 후 토큰 보고 API가 있습니다.
 
-- `POST /api/v1/guardrails/check` — 유저 누적 기여마진이 마이너스면 자동 강등 모델을 돌려주거나(`mode=downgrade` 기본), `mode=block`이면 429 하드캡
+- `POST /api/v1/guardrails/check` — 유저 누적 기여마진이 마이너스면 자동 강등 모델을 돌려주거나(`mode=downgrade` 기본), `mode=block`이면 429 하드캡. 실데이터로 판단하려면 워크스페이스 API 키(`mp_live_…`)를 `x-api-key`로 보내세요. 키가 없으면 공개 데모 데이터로만 판단합니다
 - `POST /api/v1/guardrails/report` — 실제 토큰 사용량을 기존 수집 파이프라인으로 ingest(sandbox 테넌트)
 
 ```bash

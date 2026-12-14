@@ -21,6 +21,8 @@ export const LIMITS = {
   imports: { maxBytes: 21_000_000, perMinute: 20 },
   /** 규칙·설정 저장, 미리보기, 시뮬레이션 */
   write: { maxBytes: 64_000, perMinute: 60 },
+  /** 프록시 pre/post-call 호출(요청마다 1회) — 키 조회·DB 전에 IP로 거는 제한 */
+  guardrail: { ipPerMinute: 600 },
 } as const;
 
 type Fail = { ok: false; res: Response };

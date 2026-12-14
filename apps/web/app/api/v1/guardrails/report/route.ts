@@ -1,7 +1,7 @@
 import { ingestEvents } from '@marginproof/db';
 import { NextResponse } from 'next/server';
 import { machineWritableDb } from '@/lib/data';
-import { LIMITS, readJson } from '@/lib/http';
+import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +19,9 @@ export const dynamic = 'force-dynamic';
  *    (쿠키 없는 기계 호출은 공유 sandbox 복사본). 복사본은 일정 시간 뒤 지워진다.
  */
 export async function POST(req: Request) {
+  // 인증 없는 sandbox 쓰기라 IP 제한으로 무한 적재를 막는다
+  const limited = rateLimit('guardrail-report-ip', clientIp(req), LIMITS.guardrail.ipPerMinute);
+  if (limited) return limited.res;
   // 기계 연동이라 출처 검사는 하지 않지만, JSON Content-Type은 강제한다.
   const read = await readJson(req, LIMITS.write.maxBytes);
   if (!read.ok) return read.res;
