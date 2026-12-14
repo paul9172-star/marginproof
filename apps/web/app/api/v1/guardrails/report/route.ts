@@ -1,6 +1,6 @@
 import { ingestEvents } from '@marginproof/db';
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/data';
+import { machineWritableDb } from '@/lib/data';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,8 +14,8 @@ export const dynamic = 'force-dynamic';
  * 정직 표기:
  *  - 저장 테넌트는 sandbox다. 데모(하루마켓) 마진 조회에는 반영되지 않는다.
  *    실데이터 반영은 워크스페이스 API 키로 POST /v1/ingest/events를 써야 한다.
- *  - 읽기 전용 배포(Vercel SQLite 동봉)에서는 저장이 실패하므로 persisted:false로
- *    돌려준다. 판단(check)은 읽기만으로 동작한다.
+ *  - 읽기 전용 배포(Vercel SQLite 동봉)에서는 방문자 세션의 임시 복사본에 저장한다
+ *    (쿠키 없는 기계 호출은 공유 sandbox 복사본). 복사본은 일정 시간 뒤 지워진다.
  */
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     status: 'ok',
   };
   try {
-    const r = await ingestEvents(await db(), [event]);
+    const r = await ingestEvents(await machineWritableDb(req), [event]);
     return NextResponse.json({
       persisted: r.accepted > 0,
       tenant: 'sandbox',
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
       persisted: false,
       reason: 'read_only_or_unavailable',
       detail: (e as Error).message,
-      note: '읽기 전용 배포에서는 post-call 저장이 안 됩니다. DATABASE_URL(PostgreSQL) 배포에서 동작합니다.',
+      note: '저장에 실패했습니다. DATABASE_URL(PostgreSQL) 배포에서는 원본에 저장됩니다.',
     });
   }
 }

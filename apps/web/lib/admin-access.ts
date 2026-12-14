@@ -18,8 +18,17 @@ function isMachineApi(pathname: string): boolean {
   return MACHINE_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix));
 }
 
-/** 프록시에서 먼저 거르는 보호 API. 본문을 봐야 아는 경우(PR 저장)는 라우트에서도 다시 검사한다. */
-export function isProtectedAdminApi(method: string, pathname: string, mode: string | undefined): boolean {
+/**
+ * 프록시에서 먼저 거르는 보호 API. 본문을 봐야 아는 경우(PR 저장)는 라우트에서도 다시 검사한다.
+ * demoOverlay가 켜진 데모 모드의 저장(가드레일 규칙·서비스 가정값)은 방문자 본인의
+ * 임시 복사본에만 쓰므로 보호하지 않는다.
+ */
+export function isProtectedAdminApi(
+  method: string,
+  pathname: string,
+  mode: string | undefined,
+  demoOverlay = false,
+): boolean {
   if (!pathname.startsWith('/api/') || isMachineApi(pathname)) return false;
 
   // 내 데이터 모드에서는 읽기 API도 실제 워크스페이스 숫자를 돌려주므로 보호한다.
@@ -32,6 +41,7 @@ export function isProtectedAdminApi(method: string, pathname: string, mode: stri
   }
 
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+  if (demoOverlay) return false;
   if (pathname === '/api/v1/guardrails' && method === 'POST') return true;
   if (/^\/api\/v1\/guardrails\/[^/]+$/.test(pathname) && method === 'PATCH') return true;
   if (/^\/api\/v1\/services\/[^/]+\/settings$/.test(pathname) && method === 'PATCH') return true;

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { PgSql, type Sql, SqliteSql } from './sql';
 
@@ -118,4 +119,134 @@ export async function closeCached(): Promise<void> {
   g.__marginproofWsDb = undefined;
   await db?.close();
   if (ws && ws !== db) await ws.close();
+  await closeDemoSessions();
+}
+
+// ── 데모 세션 오버레이 ─────────────────────────────────────────
+// 읽기 전용 배포(Vercel SQLite 동봉)에서도 데모 저장이 되게, 방문자 세션마다
+// 데모 DB 복사본을 임시 폴더에 만들어 그 복사본에만 쓴다. 원본과 다른 방문자는
+// 영향받지 않는다. 복사본은 첫 쓰기 때만 만들고(읽기만 하는 방문자는 원본을
+// 그대로 본다), TTL이 지나거나 세션 수가 상한을 넘으면 지운다.
+// 서버리스 인스턴스가 바뀌면 복사본이 없는 인스턴스로 갈 수 있어 그때는 원본
+// 상태로 돌아간다 — 데모 임시 변경이므로 허용한다(README에 명시).
+
+/** 세션 복사본 유지 시간. 쿠키 만료와 맞춘다 */
+export const DEMO_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
+/** 인스턴스당 복사본 상한(복사본 1개 ≈ 데모 DB 크기). 넘으면 가장 오래 안 쓴 것부터 지운다 */
+const DEMO_SESSION_MAX = 4;
+
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+export function validDemoSessionId(id: string | null | undefined): id is string {
+  return typeof id === 'string' && SESSION_ID_RE.test(id);
+}
+
+/**
+ * 데모 오버레이를 켤지. 기본은 읽기 전용 SQLite 배포에서만 켠다.
+ * MARGINPROOF_DEMO_OVERLAY=0이면 끄고(기존 읽기 전용 동작), =1이면 로컬에서도 켠다(시험용).
+ * PostgreSQL 배포는 원본에 직접 쓰므로 오버레이가 필요 없다.
+ */
+export function demoOverlayEnabled(): boolean {
+  const env = process.env.MARGINPROOF_DEMO_OVERLAY;
+  if (env === '0') return false;
+  if (databaseUrl()) return false;
+  if (env === '1') return true;
+  return readOnlyMode();
+}
+
+interface DemoSession {
+  db: Promise<DB>;
+  path: string;
+  lastUsed: number;
+}
+
+const gs = globalThis as unknown as { __marginproofDemoSessions?: Map<string, DemoSession> };
+function demoSessions(): Map<string, DemoSession> {
+  gs.__marginproofDemoSessions ??= new Map();
+  return gs.__marginproofDemoSessions;
+}
+
+function demoTmpDir(): string {
+  const env = process.env.MARGINPROOF_DEMO_TMPDIR;
+  return env?.trim() ? resolve(/*turbopackIgnore: true*/ env) : join(tmpdir(), 'marginproof-demo');
+}
+
+async function disposeDemoSession(id: string): Promise<void> {
+  const sessions = demoSessions();
+  const s = sessions.get(id);
+  if (!s) return;
+  sessions.delete(id);
+  const db = await s.db.catch(() => undefined);
+  await db?.close().catch(() => undefined);
+  for (const suffix of ['', '-wal', '-shm']) {
+    rmSync(/*turbopackIgnore: true*/ `${s.path}${suffix}`, { force: true });
+  }
+}
+
+/** 만료된 복사본과 상한 초과분을 정리한다(새 복사본을 만들 자리 확보) */
+async function sweepDemoSessions(now: number, keepId: string): Promise<void> {
+  const sessions = demoSessions();
+  for (const [id, s] of [...sessions]) {
+    if (id !== keepId && now - s.lastUsed > DEMO_SESSION_TTL_MS) await disposeDemoSession(id);
+  }
+  const rest = [...sessions.entries()]
+    .filter(([id]) => id !== keepId)
+    .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+  while (sessions.size >= DEMO_SESSION_MAX && rest.length > 0) {
+    const [id] = rest.shift() as [string, DemoSession];
+    await disposeDemoSession(id);
+  }
+}
+
+/**
+ * 데모 읽기용 연결 — 이 세션의 복사본이 이미 있으면 그것을, 없으면 원본을 돌려준다.
+ * 읽기만으로 복사본을 만들지는 않는다.
+ */
+export async function getDemoDb(sessionId?: string | null): Promise<DB> {
+  if (!demoOverlayEnabled() || !validDemoSessionId(sessionId)) return getDb();
+  const s = demoSessions().get(sessionId);
+  if (!s) return getDb();
+  if (Date.now() - s.lastUsed > DEMO_SESSION_TTL_MS) {
+    await disposeDemoSession(sessionId);
+    return getDb();
+  }
+  s.lastUsed = Date.now();
+  return s.db;
+}
+
+/**
+ * 데모 쓰기용 연결 — 세션 복사본이 없으면 원본을 복사해 만든다.
+ * 오버레이가 꺼져 있으면 원본 연결을 그대로 돌려준다(로컬 쓰기 가능/PG).
+ */
+export async function getDemoDbForWrite(sessionId: string): Promise<DB> {
+  if (!demoOverlayEnabled()) return getDb();
+  if (!validDemoSessionId(sessionId)) throw new Error('데모 세션 id가 올바르지 않습니다');
+  const sessions = demoSessions();
+  const existing = sessions.get(sessionId);
+  if (existing && Date.now() - existing.lastUsed <= DEMO_SESSION_TTL_MS) {
+    existing.lastUsed = Date.now();
+    return existing.db;
+  }
+  if (existing) await disposeDemoSession(sessionId);
+  await sweepDemoSessions(Date.now(), sessionId);
+
+  const dir = demoTmpDir();
+  mkdirSync(/*turbopackIgnore: true*/ dir, { recursive: true });
+  const path = join(dir, `${sessionId}.db`);
+  const created = (async (): Promise<DB> => {
+    const base = await getDb();
+    if (!(base instanceof SqliteSql)) return base;
+    // WAL에 남은 내용까지 일관되게 복사한다(파일 복사와 달리 체크포인트 상태 무관)
+    await base.raw.backup(/*turbopackIgnore: true*/ path);
+    return SqliteSql.open(path);
+  })();
+  sessions.set(sessionId, { db: created, path, lastUsed: Date.now() });
+  created.catch(() => {
+    if (sessions.get(sessionId)?.db === created) sessions.delete(sessionId);
+  });
+  return created;
+}
+
+/** 테스트·종료용 — 세션 복사본을 모두 닫고 지운다 */
+export async function closeDemoSessions(): Promise<void> {
+  for (const id of [...demoSessions().keys()]) await disposeDemoSession(id);
 }

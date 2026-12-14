@@ -1,5 +1,6 @@
-import { getDb, getWorkspaceDb, insertAcceptance, withTenant } from '@marginproof/db';
+import { getWorkspaceDb, insertAcceptance, withTenant } from '@marginproof/db';
 import { NextResponse } from 'next/server';
+import { machineWritableDb } from '@/lib/data';
 import { apiKeyOf, clientIp, LIMITS, rateLimit, readJson, resolveIngestKey } from '@/lib/http';
 
 export const runtime = 'nodejs';
@@ -25,6 +26,6 @@ export async function POST(req: Request) {
   const r =
     target.kind === 'workspace'
       ? await insertAcceptance(withTenant(await getWorkspaceDb(), target.tenantId), events, target.tenantId)
-      : await insertAcceptance(await getDb(), events);
+      : await insertAcceptance(await machineWritableDb(req), events);
   return NextResponse.json(r, { status: r.accepted > 0 || events.length === 0 ? 200 : 400 });
 }

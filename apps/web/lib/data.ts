@@ -1,8 +1,11 @@
 import 'server-only';
+import { randomUUID } from 'node:crypto';
 import {
   type DB,
   getCtx,
   getDb,
+  getDemoDb,
+  getDemoDbForWrite,
   getServiceSummaries,
   getWorkspace,
   getWorkspaceDb,
@@ -11,6 +14,11 @@ import {
   withTenant,
 } from '@marginproof/db';
 import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
+import { requireAdminSameOrigin, sameOrigin } from './admin-auth';
+import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, demoOverlayEnabled, validDemoSessionId } from './demo-session';
+
+export { DEMO_COOKIE, demoOverlayEnabled };
 
 /** 어느 데이터를 보는지: 데모(가상 회사 하루마켓) 또는 내 워크스페이스. 브라우저 쿠키로 기억한다 */
 export const MODE_COOKIE = 'mp_ws';
@@ -32,14 +40,75 @@ export async function workspaceDb(): Promise<DB> {
  * 그때 레이아웃은 시작 화면만 보여 주지만, Next.js는 페이지 본문도 함께 렌더링하므로 본문이 오류를 던지면 안 된다.
  */
 export async function db(): Promise<DB> {
-  if ((await currentMode()) !== 'workspace') return getDb();
+  if ((await currentMode()) !== 'workspace') return getDemoDb(await demoSessionId());
   try {
     const ws = await workspaceDb();
     if (await ws.get('SELECT 1 AS ok FROM tenants WHERE id = ?', [WORKSPACE_TENANT])) return ws;
   } catch {
     // 아래로
   }
-  return getDb();
+  return getDemoDb(await demoSessionId());
+}
+
+/** 데모 세션 쿠키 값(읽기 전용 배포의 방문자별 임시 복사본 구분) */
+export async function demoSessionId(): Promise<string | null> {
+  const v = (await cookies()).get(DEMO_COOKIE)?.value;
+  return validDemoSessionId(v) ? v : null;
+}
+
+/**
+ * 저장하는 라우트가 쓰는 연결. 데모 모드 + 오버레이면 이 방문자의 임시 복사본
+ * (없으면 지금 만든다)에 쓰고, 그 외에는 db()와 같다. 쿠키가 없으면 새로 발급한다
+ * (보통은 프록시가 먼저 심는다).
+ */
+export async function writableDb(): Promise<DB> {
+  if ((await currentMode()) === 'workspace' || !demoOverlayEnabled()) return db();
+  let id = await demoSessionId();
+  if (!id) {
+    id = randomUUID();
+    try {
+      (await cookies()).set(DEMO_COOKIE, id, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: Boolean(process.env.VERCEL),
+        path: '/',
+        maxAge: DEMO_COOKIE_MAX_AGE,
+      });
+    } catch {
+      // 라우트 핸들러 밖이면 쿠키를 못 심는다 — 이번 요청만 복사본을 쓴다
+    }
+  }
+  return getDemoDbForWrite(id);
+}
+
+/**
+ * 기계 연동(post-call 보고·sandbox 수집) 쓰기 연결. 쿠키를 들고 온 브라우저면 그
+ * 세션 복사본에, 쿠키 없는 기계 호출이면 공유 sandbox 복사본 하나에 쓴다 —
+ * 호출마다 복사본을 만들면 임시 폴더가 금방 찬다.
+ */
+export async function machineWritableDb(req: Request): Promise<DB> {
+  if (!demoOverlayEnabled()) return getDb();
+  const header = req.headers.get('cookie') ?? '';
+  const id = header
+    .split(';')
+    .map((p) => p.trim())
+    .find((p) => p.startsWith(`${DEMO_COOKIE}=`))
+    ?.slice(DEMO_COOKIE.length + 1);
+  return getDemoDbForWrite(validDemoSessionId(id) ? id : 'machine-sandbox');
+}
+
+/**
+ * 데모 저장 라우트의 접근 검사. 오버레이가 켜진 데모 모드에서는 방문자 본인의
+ * 임시 복사본에만 쓰므로 관리자 로그인 없이 허용한다(CSRF 방어로 같은 출처만).
+ * 내 데이터 모드거나 오버레이가 꺼져 있으면 기존 관리자 검사를 그대로 쓴다.
+ */
+export async function requireDemoWriteAccess(req: Request): Promise<Response | null> {
+  if (demoOverlayEnabled() && (await currentMode()) !== 'workspace') {
+    return sameOrigin(req)
+      ? null
+      : NextResponse.json({ error: '같은 출처의 요청만 받습니다' }, { status: 403 });
+  }
+  return requireAdminSameOrigin(req);
 }
 
 export interface Shell {
@@ -60,7 +129,7 @@ export interface Shell {
 export async function shell(): Promise<Shell> {
   const mode = await currentMode();
   if (mode === 'demo') {
-    const ctx = await getCtx(await getDb());
+    const ctx = await getCtx(await getDemoDb(await demoSessionId()));
     return {
       mode,
       workspace: null,

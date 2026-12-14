@@ -2,8 +2,7 @@ import { getTraceProfile, savePrCheck } from '@marginproof/db';
 import { analyzeDiff, parseConfig, profileFromConfig } from '@marginproof/pr-bot';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireAdminSameOrigin } from '@/lib/admin-auth';
-import { db } from '@/lib/data';
+import { db, requireDemoWriteAccess, writableDb } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
@@ -31,9 +30,10 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(read.value);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues }, { status: 400 });
   const b = parsed.data;
-  // 분석 자체는 공개 데모 기능이지만, 결과를 저장하는 요청은 관리자만 한다.
+  // 분석 자체는 공개 데모 기능이다. 저장(save)은 관리자만 하되, 데모 오버레이에서는
+  // 방문자 본인의 임시 복사본에만 쓰므로 로그인 없이 허용한다.
   if (b.save) {
-    const denied = requireAdminSameOrigin(req);
+    const denied = await requireDemoWriteAccess(req);
     if (denied) return denied;
   }
   const d = await db();
@@ -49,7 +49,11 @@ export async function POST(req: Request) {
   const r = analyzeDiff({ diff: b.diff, profile, config, labels: b.labels });
   let id: number | null = null;
   if (b.save)
-    id = await savePrCheck(d, r, { repo: b.save.repo, prNumber: b.save.pr_number, title: b.save.title });
+    id = await savePrCheck(await writableDb(), r, {
+      repo: b.save.repo,
+      prNumber: b.save.pr_number,
+      title: b.save.title,
+    });
   return NextResponse.json({
     id,
     ms: Date.now() - t0,

@@ -1,8 +1,7 @@
 import { saveServiceSettings } from '@marginproof/db';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requireAdminSameOrigin } from '@/lib/admin-auth';
-import { db } from '@/lib/data';
+import { requireDemoWriteAccess, writableDb } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
 export const runtime = 'nodejs';
@@ -14,7 +13,7 @@ const Body = z.object({
 
 /** PATCH /v1/services/:slug/settings — ROI 가정값(표준 처리시간·시간당 단가) */
 export async function PATCH(req: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const denied = requireAdminSameOrigin(req);
+  const denied = await requireDemoWriteAccess(req);
   if (denied) return denied;
   const { slug } = await params;
   const limited = rateLimit('write', clientIp(req), LIMITS.write.perMinute);
@@ -23,7 +22,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ slug: 
   if (!read.ok) return read.res;
   const p = Body.safeParse(read.value);
   if (!p.success) return NextResponse.json({ error: p.error.issues }, { status: 400 });
-  const ok = await saveServiceSettings(await db(), slug, {
+  const ok = await saveServiceSettings(await writableDb(), slug, {
     stdMinutes: p.data.std_minutes,
     hourlyKrw: p.data.hourly_krw,
   });

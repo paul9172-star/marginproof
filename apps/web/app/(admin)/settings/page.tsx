@@ -21,7 +21,7 @@ import { ServicesEditor } from '@/components/settings/ServicesEditor';
 import { SubscriptionsImport } from '@/components/settings/SubscriptionsImport';
 import { WorkspaceForm } from '@/components/settings/WorkspaceForm';
 import { Toolbar } from '@/components/Toolbar';
-import { currentMode, workspaceDb } from '@/lib/data';
+import { currentMode, demoOverlayEnabled, workspaceDb } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,10 @@ export default async function SettingsPage() {
         <div className="px-4 py-5 sm:px-8 sm:py-6">
           <Card title="설정은 「내 데이터」에서 씁니다">
             <p className="mb-4 text-[13px] leading-relaxed text-slate-700">
-              지금은 데모(가상 회사 하루마켓)를 보고 있습니다. 데모 숫자는 seed로 고정돼 있어 바꿀 수 없어요.
+              지금은 데모(가상 회사 하루마켓)를 보고 있습니다.
+              {demoOverlayEnabled()
+                ? ' 가드레일 규칙·ROI 가정값 같은 데모 저장은 이 브라우저 전용 임시 복사본에만 반영되고 일정 시간 뒤 초기화됩니다.'
+                : ' 데모 숫자는 seed로 고정돼 있어 바꿀 수 없어요.'}{' '}
               내 회사의 서비스·구독 매출·API 키·단가표는 「내 데이터」로 전환해서 설정하세요. 데모는 그대로
               남습니다.
             </p>

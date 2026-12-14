@@ -7,24 +7,42 @@ import {
   safeNextPath,
   verifyAdminSessionToken,
 } from './lib/admin-auth';
+import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, demoOverlayEnabled, validDemoSessionId } from './lib/demo-session';
 
 const MODE_COOKIE = 'mp_ws';
 
 export function proxy(req: NextRequest) {
-  if (!adminAuthConfigured()) return NextResponse.next();
-
   const { pathname, search } = req.nextUrl;
-  const authenticated = verifyAdminSessionToken(req.cookies.get(ADMIN_COOKIE)?.value);
   const mode = req.cookies.get(MODE_COOKIE)?.value;
+  const overlay = demoOverlayEnabled();
+
+  // 읽기 전용 배포의 데모 방문자에게 세션 쿠키를 심는다 — 저장하면 이 쿠키의
+  // 임시 복사본에만 쓰이고, 다른 방문자에게는 보이지 않는다.
+  const withDemoCookie = (res: NextResponse): NextResponse => {
+    if (overlay && mode !== 'workspace' && !validDemoSessionId(req.cookies.get(DEMO_COOKIE)?.value)) {
+      res.cookies.set(DEMO_COOKIE, crypto.randomUUID(), {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: req.nextUrl.protocol === 'https:' || Boolean(process.env.VERCEL),
+        path: '/',
+        maxAge: DEMO_COOKIE_MAX_AGE,
+      });
+    }
+    return res;
+  };
+
+  if (!adminAuthConfigured()) return withDemoCookie(NextResponse.next());
+
+  const authenticated = verifyAdminSessionToken(req.cookies.get(ADMIN_COOKIE)?.value);
 
   if (pathname === '/login') {
-    if (!authenticated) return NextResponse.next();
+    if (!authenticated) return withDemoCookie(NextResponse.next());
     return NextResponse.redirect(new URL(safeNextPath(req.nextUrl.searchParams.get('next')), req.url));
   }
 
-  if (authenticated) return NextResponse.next();
+  if (authenticated) return withDemoCookie(NextResponse.next());
 
-  if (isProtectedAdminApi(req.method, pathname, mode)) return adminUnauthorized();
+  if (isProtectedAdminApi(req.method, pathname, mode, overlay)) return adminUnauthorized();
 
   if (isProtectedAdminPage(pathname, mode)) {
     const login = new URL('/login', req.url);
@@ -32,7 +50,7 @@ export function proxy(req: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  return NextResponse.next();
+  return withDemoCookie(NextResponse.next());
 }
 
 export const config = {
