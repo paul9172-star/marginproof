@@ -1,9 +1,5 @@
-<h1 align="center">Marginproof</h1>
-
 <p align="center">
-  <b>AI 기능이 돈을 버는지, 원화로 증명하는 B2B 어드민</b><br>
-  LLM 호출 로그를 <b>업무 1건 원가</b>와 <b>유저별 AI 원가 차감 마진</b>으로 바꾸고,<br>
-  원가가 오르는 PR을 머지 전에 잡고, 예산 초과에는 가드레일 설정을 내보냅니다.
+  <img src="docs/images/overview-ko.png" alt="Marginproof — LLM 호출을 업무 1건 원가와 유저별 마진으로 바꾸고, 적자는 나가기 전에 막습니다" width="100%">
 </p>
 
 <p align="center">
@@ -18,8 +14,13 @@
 > **개인 PoC(개념 검증) 프로젝트입니다.** 라이브 데모: https://marginproof.vercel.app (데모 저장은 방문자별 임시 복사본에만 반영되고 일정 시간 뒤 초기화됩니다). 로컬 SQLite 또는 Docker로도 실행할 수 있습니다. 화면의 회사 「하루마켓」과 모든 금액·마진·PR 예측 오차·품질 점수는 **seed=42로 만든 가상 데모 데이터**이며, 실제 서비스 운영 수치가 아닙니다.
 
 <p align="center">
-  <img src="docs/images/01-overview.png" alt="전사 원가 화면 — 누적 비용, 월말 예상, 서비스별 업무 1건 원가" width="100%">
-  <br><sub>전사 원가 화면(가상 데모 데이터)</sub>
+  <img src="docs/images/cap-1-overview.png" alt="전사 원가 화면 — 누적 비용, 월말 예상, 서비스별 업무 1건 원가" width="100%">
+  <br><sub>전사 원가 화면 — 업무 1건 원가와 전사 AI 원가 차감 마진(가상 데모 데이터, seed=42)</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/cap-2-simulator.png" alt="절감 시뮬레이터 — 모델 교체·캐싱 Before/After와 적자 유저 강등 현황" width="100%">
+  <br><sub>절감 시뮬레이터 — 모델 교체·캐싱 전후를 같은 원가식으로 비교(가상 데모 데이터, seed=42)</sub>
 </p>
 
 ## 30초 로컬 실행
