@@ -15,7 +15,7 @@
 | `cap-1-overview.png`    | 전사 종합 — README 상단 큰 화면 | 직접 캡처 1895×945 |
 | `cap-2-simulator.png`   | 절감 시뮬레이터 — README 상단 큰 화면 | 직접 캡처 1880×945 |
 
-`pnpm screenshots`는 1440×900 뷰포트 스크린샷 8장(`01`~`08`)을 만듭니다. 저장소 `README.md` 맨 위의 큰 화면은 `cap-1-overview.png`·`cap-2-simulator.png`를 쓰고, `01-overview.png`·`05-simulator.png`는 아래 표(다른 화면 모음)에서 씁니다.
+`pnpm screenshots`는 1440×900 뷰포트 스크린샷 8장(`01`~`08`)을 만듭니다. 저장소 루트 `README.md`는 맨 위 히어로 배너(`overview-ko.png`)와 이 8장만 쓰고, 예전 상단 큰 화면이던 `cap-1-overview.png`·`cap-2-simulator.png`는 지금 README에서 쓰지 않습니다.
 
 ## 스크린샷 다시 찍기
 
