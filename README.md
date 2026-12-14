@@ -9,13 +9,13 @@
 <p align="center">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white">
-  <img alt="tests 185" src="https://img.shields.io/badge/tests-185%20passed-047857">
+  <img alt="tests 187" src="https://img.shields.io/badge/tests-187%20passed-047857">
   <img alt="E2E 17" src="https://img.shields.io/badge/E2E-17%20passed-047857">
   <img alt="SQLite · PostgreSQL" src="https://img.shields.io/badge/DB-SQLite%20%C2%B7%20PostgreSQL-4169E1?logo=postgresql&logoColor=white">
 </p>
 
 > [!NOTE]
-> **개인 PoC(개념 검증) 프로젝트입니다.** 로그인·공개 배포 없이 로컬 SQLite로 돌아갑니다. 화면의 회사 「하루마켓」과 모든 금액·마진·PR 예측 오차·품질 점수는 **seed=42로 만든 가상 데모 데이터**이며, 실제 서비스 운영 수치가 아닙니다.
+> **개인 PoC(개념 검증) 프로젝트입니다.** 라이브 데모는 아직 배포 전입니다(배포 예정 — [배포 가이드](docs/DEPLOY.md)). 지금은 로컬 SQLite 또는 Docker로 실행합니다. 화면의 회사 「하루마켓」과 모든 금액·마진·PR 예측 오차·품질 점수는 **seed=42로 만든 가상 데모 데이터**이며, 실제 서비스 운영 수치가 아닙니다.
 
 <p align="center">
   <img src="docs/images/01-overview.png" alt="전사 원가 화면 — 누적 비용, 월말 예상, 서비스별 업무 1건 원가" width="100%">
@@ -32,6 +32,14 @@ open http://localhost:3000
 ```
 
 Node.js 20.9 이상과 pnpm 10이 필요합니다(pnpm이 없으면 `corepack enable`). **API 키·회원가입·외부 DB 없이** SQLite 파일 하나로 돌아가며, 처음 보이는 회사 「하루마켓」과 모든 숫자는 seed=42로 만든 가상 데모 데이터입니다.
+
+Docker가 있으면 Node/pnpm 없이 한 줄로도 됩니다:
+
+```bash
+git clone https://github.com/paul9172-star/marginproof.git
+cd marginproof
+docker compose up   # http://localhost:3000
+```
 
 ## 내 데이터로 쓰기
 
@@ -107,7 +115,7 @@ Node.js 20.9 이상과 pnpm 10이 필요합니다(pnpm이 없으면 `corepack en
 
 | 항목                 | 결과                                                                                         | 다시 재는 명령                           |
 | -------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 단위·통합 테스트     | **185개 통과** (core 66 · DB 41 · SDK 22 · PR 봇 24 · 웹 API 32)                             | `pnpm test`                              |
+| 단위·통합 테스트     | **187개 통과** (core 66 · DB 41 · SDK 22 · PR 봇 24 · 웹 API 34)                             | `pnpm test`                              |
 | E2E                  | **17개 통과** — 데모 9 + 연동 가이드 1 + 내 데이터 흐름 7, SQLite·PostgreSQL 양쪽            | `pnpm --filter @marginproof/web e2e`     |
 | 월말 예측 백테스트   | p10~p90 구간 적중률 **78~88%**(정상적인 달), 10일째 평균 오차 1.4~1.6% — 가상 월 6종 × 200개 | `pnpm forecast:backtest`                 |
 | Lighthouse(데스크톱) | 7개 화면 성능 **97~99점** · 접근성 100 · 권장사항 100 · 레이아웃 흔들림 0                    | [`docs/QUALITY.md`](docs/QUALITY.md) 3절 |
@@ -142,6 +150,7 @@ packages/db         SQLite·PostgreSQL 겸용 DB 계층 · 스키마 · 시드 �
 packages/demo-data  가상 회사 "하루마켓" 생성기(seed 고정) · 샘플 CSV · 백테스트 시나리오
 packages/ui         디자인 토큰·표·배지·숫자 포맷
 packages/sdk        @marginproof/sdk — track()/record()/accept(), Zero-Payload, 실패해도 앱을 멈추지 않는 전송
+packages/demo-proxy 가드레일 프록시 연동 시연(목 업스트림 기본, 실키 입력 시 실연동)
 packages/pr-bot     PR 원가 봇: diff 파서·감지 규칙·예측·게이트·코멘트·GitHub App·CLI
 ```
 
@@ -163,6 +172,29 @@ packages/pr-bot     PR 원가 봇: diff 파서·감지 규칙·예측·게이트
 | `pnpm build` · `pnpm start`                                     | 프로덕션 빌드 / 실행                                                                       |
 
 </details>
+
+## 가드레일 프록시 연동 시연 (목 업스트림)
+
+LiteLLM 같은 게이트웨이가 요청 전에 물어보는 판단 API와, 요청 후 토큰 보고 API가 있습니다.
+
+- `POST /api/v1/guardrails/check` — 유저 누적 기여마진이 마이너스면 자동 강등 모델을 돌려주거나(`mode=downgrade` 기본), `mode=block`이면 429 하드캡
+- `POST /api/v1/guardrails/report` — 실제 토큰 사용량을 기존 수집 파이프라인으로 ingest(sandbox 테넌트)
+
+```bash
+pnpm dev   # 다른 터미널
+pnpm --filter @marginproof/demo-proxy demo
+# 정상 유저 allow → 적자 유저 자동 강등 → 적자 유저 하드캡(429) 순서로 시연
+```
+
+**정직 표기:** 기본 시연은 목(mock) 업스트림 + 가상 데모 데이터입니다. 실제 OpenAI 연동이 아닙니다. `UPSTREAM_URL`과 `OPENAI_API_KEY`를 주면 같은 스크립트가 실제 업스트림으로 바뀝니다. Marginproof 자체는 트래픽을 중계하는 게이트웨이가 아니며, 집행은 LiteLLM 등 고객 시스템이 합니다.
+
+## 한계 (지금 안 되는 것)
+
+- **로그인·권한 없음** — 공개 주소에 올리면 누구나 설정을 바꿀 수 있습니다. 공개 배포 전 인증이 필요합니다.
+- **라이브 데모 미배포** — Vercel 방법 A(읽기 전용 SQLite 동봉)는 준비됐지만 실제 배포·검증은 아직입니다. 읽기 전용 배포에서는 저장·post-call 보고가 실패합니다(판단 API는 동작).
+- **프록시 실연동 미검증** — 목 업스트림 시연까지만 확인했습니다. 실제 LiteLLM/OpenAI 트래픽으로 검증하지 않았습니다.
+- **데모 숫자는 전부 가상** — 하루마켓(seed=42) 데이터이며 실제 서비스 운영 수치가 아닙니다. 백테스트 적중률도 가상 월 기준입니다.
+- **멀티테넌시·과금 없음** — 워크스페이스는 1개, 결제 연동은 없습니다.
 
 ## 로드맵
 

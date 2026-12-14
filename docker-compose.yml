@@ -1,0 +1,15 @@
+# Marginproof 로컬 실행 — git clone 후 `docker compose up` 한 줄
+# 화면 숫자는 가상 데모 데이터(하루마켓, seed=42)입니다. 실제 운영 수치가 아닙니다.
+services:
+  marginproof:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # 데모 모드 표시. 실제 LLM API 키는 필요 없습니다.
+      NEXT_PUBLIC_DEMO_MODE: "true"
+    volumes:
+      # 내 워크스페이스(실데이터) 파일이 컨테이너를 지워도 남도록
+      - marginproof-data:/app/.data
+volumes:
+  marginproof-data:

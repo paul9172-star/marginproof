@@ -320,3 +320,41 @@ describe('보호: 본문 크기·호출 횟수·키 비교', () => {
     expect(safeEqual(null, 'x')).toBe(false);
   });
 });
+
+describe('가드레일 프록시 연동(check/report)', () => {
+  it('check: 적자 유저는 강등, block 모드는 429, 모르는 유저는 fail-open', async () => {
+    const { POST: check } = await import('@/app/api/v1/guardrails/check/route');
+    const deficit = (await (await margins(new Request(`${URL0}/users/margins?state=deficit&limit=1`))).json())
+      .rows[0];
+    const down = await (
+      await check(json('/guardrails/check', { user_ref: deficit.shortId, service: deficit.service }))
+    ).json();
+    expect(down.decision).toBe('downgrade');
+    expect(down.model).toBeTruthy();
+    const blocked = await check(
+      json('/guardrails/check', { user_ref: deficit.userRef, service: deficit.service, mode: 'block' }),
+    );
+    expect(blocked.status).toBe(429);
+    expect((await blocked.json()).decision).toBe('block');
+    const unknown = await (await check(json('/guardrails/check', { user_ref: 'nope' }))).json();
+    expect(unknown.decision).toBe('allow');
+    expect((await check(json('/guardrails/check', {}))).status).toBe(400);
+  });
+
+  it('report: 토큰 보고를 sandbox에 저장한다', async () => {
+    const { POST: report } = await import('@/app/api/v1/guardrails/report/route');
+    const r = await (
+      await report(
+        json('/guardrails/report', {
+          user_ref: 'a'.repeat(64),
+          service: 'resume',
+          model: 'gpt-4o',
+          input_tokens: 100,
+          output_tokens: 50,
+        }),
+      )
+    ).json();
+    expect(r.persisted).toBe(true);
+    expect(r.tenant).toBe('sandbox');
+  });
+});

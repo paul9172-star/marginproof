@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.next
+**/.next
+.data
+.git
+coverage
+playwright-report
+test-results
+.env
+.env.*
+!.env.example
+_to_delete

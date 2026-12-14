@@ -87,9 +87,20 @@ vercel.com → Add New → Project → GitHub `marginproof` 가져오기.
 
 배포 환경에서는 「내 데이터」가 `DATABASE_URL`(PostgreSQL)이 있을 때만 동작합니다 — 데모와 같은 DB에 테넌트 `workspace`로 저장됩니다. **로그인이 없는 지금은 공개 주소에 올리면 누구나 설정을 바꿀 수 있으니**, 로그인을 붙이기 전에는 내부망이나 로컬에서만 쓰세요. 자세한 사용법: [`MY-DATA.md`](MY-DATA.md)
 
-## A안 — DB 없이 SQLite 동봉(읽기 전용)
+## A안 — DB 없이 SQLite 동봉(읽기 전용) · 배포 직전 상태
 
-`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 86MB)을 만들어 함수에 함께 싣고, Vercel에서는 읽기 전용으로 엽니다. 화면은 다 보이지만 저장 기능은 실패합니다. Supabase 연결 전 임시 공개용으로만 쓰세요.
+`DATABASE_URL`을 넣지 않으면 빌드가 데모 SQLite 파일(약 92MB, 2026-12-14 로컬 빌드 실측)을 만들어 함수에 함께 싣고(`apps/web/next.config.ts`의 `outputFileTracingIncludes`), Vercel에서는 읽기 전용으로 엽니다(`VERCEL` 환경변수 감지). 화면·판단 API(`/api/v1/guardrails/check`)는 동작하지만 저장·post-call 보고는 실패합니다. 로컬에서 `VERCEL=1`로 읽기 전용 동작(overview 200, check 429, report persisted:false)까지 확인했고, **실제 Vercel 배포는 아직 하지 않았습니다.**
+
+사용자가 Vercel에서 해야 할 정확한 단계:
+
+1. vercel.com 로그인(GitHub 계정 연동) → Add New → Project → `paul9172-star/marginproof` Import
+2. Project Name: `marginproof`(주소 `marginproof.vercel.app` — 이미 사용 중이면 다른 이름이 부여됨)
+3. Framework Preset: Next.js / Root Directory: **`apps/web`** (Install·Build 명령은 `apps/web/vercel.json`이 처리하므로 비워 둠)
+4. Environment Variables: `NEXT_PUBLIC_DEMO_MODE=true`만 추가. **`DATABASE_URL`은 넣지 않음**(넣으면 B안으로 전환됨)
+5. Deploy → 완료 후 `https://<프로젝트>.vercel.app/overview`에서 누적 비용 ₩4,837,508 확인
+6. 안 열리면 Deployments → Functions 로그 확인. 특히 함수 번들 크기 제한(데모 DB 약 92MB 동봉 — Vercel 함수 크기 한도에 걸리면 B안 Supabase로 전환)
+
+배포가 끝나면 README 상단의 "라이브 데모는 아직 배포 전" 문구를 실제 링크로 바꾸세요.
 
 ## 아무 Node 서버(Railway·Fly.io·사내 VM)
 

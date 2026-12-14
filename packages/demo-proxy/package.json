@@ -1,0 +1,11 @@
+{
+  "description": "LiteLLM 프록시 가드레일 연동 시연 — 목(mock) 업스트림 기본, 실제 키를 넣으면 실연동",
+  "name": "@marginproof/demo-proxy",
+  "private": true,
+  "scripts": {
+    "demo": "node demo.mjs",
+    "mock": "node mock-upstream.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
