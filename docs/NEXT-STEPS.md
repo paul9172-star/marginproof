@@ -14,7 +14,7 @@
 cd marginproof   # 저장소 폴더
 pnpm install                  # pg 패키지가 새로 들어옴
 pnpm db:reset                 # DB 구조가 바뀌어서 필요(services.sort_order)
-pnpm test                     # 185개 통과해야 함
+pnpm test                     # 219개 통과해야 함
 pnpm --filter @marginproof/web e2e                                 # 9개
 pnpm dev
 ```

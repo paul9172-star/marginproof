@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs">
   <img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white">
-  <img alt="tests 187" src="https://img.shields.io/badge/tests-187%20passed-047857">
+  <img alt="tests 219" src="https://img.shields.io/badge/tests-219%20passed-047857">
   <img alt="E2E 17" src="https://img.shields.io/badge/E2E-17%20passed-047857">
   <img alt="SQLite · PostgreSQL" src="https://img.shields.io/badge/DB-SQLite%20%C2%B7%20PostgreSQL-4169E1?logo=postgresql&logoColor=white">
 </p>
@@ -116,7 +116,7 @@ docker compose up   # http://localhost:3000
 
 | 항목                 | 결과                                                                                         | 다시 재는 명령                           |
 | -------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 단위·통합 테스트     | **187개 통과** (core 66 · DB 41 · SDK 22 · PR 봇 24 · 웹 API 34)                             | `pnpm test`                              |
+| 단위·통합 테스트     | **219개 통과** (core 66 · DB 47 · SDK 22 · PR 봇 24 · 웹 API 60)                             | `pnpm test`                              |
 | E2E                  | **17개 통과** — 데모 9 + 연동 가이드 1 + 내 데이터 흐름 7, SQLite·PostgreSQL 양쪽            | `pnpm --filter @marginproof/web e2e`     |
 | 월말 예측 백테스트   | `p10~p90` 구간 적중률 **`78~88%`**(정상적인 달), 10일째 평균 오차 `1.4~1.6%` — 가상 월 6종 × 200개 | `pnpm forecast:backtest`                 |
 | Lighthouse(데스크톱) | 7개 화면 성능 **`97~99점`** · 접근성 100 · 권장사항 100 · 레이아웃 흔들림 0                    | [`docs/QUALITY.md`](docs/QUALITY.md) 3절 |
@@ -189,7 +189,7 @@ pnpm --filter @marginproof/demo-proxy demo
 
 **정직 표기:** 기본 시연은 목(mock) 업스트림 + 가상 데모 데이터입니다. 실제 OpenAI 연동이 아닙니다. `UPSTREAM_URL`과 `OPENAI_API_KEY`를 주면 같은 스크립트가 실제 업스트림으로 바뀝니다. Marginproof 자체는 트래픽을 중계하는 게이트웨이가 아니며, 집행은 LiteLLM 등 고객 시스템이 합니다.
 
-## 관리자 인증
+## 보안 및 인증
 
 공개 주소에 올릴 때는 환경 변수 `ADMIN_PASSWORD`를 설정하세요.
 
@@ -200,6 +200,13 @@ pnpm --filter @marginproof/demo-proxy demo
 단일 관리자 비밀번호 방식이라 사용자별 계정·역할 구분은 없습니다.
 
 `docker compose`로 띄울 때는 저장소 루트 `.env` 파일(또는 셸 환경 변수)에 `ADMIN_PASSWORD`를 넣으면 컨테이너 안으로 전달됩니다.
+
+### 수집·집행 경로 보호 4종
+
+- **수집 멱등성** — SDK가 이벤트마다 `event_id`(UUID)를 발급하고, 서버는 `(tenant_id, event_id)` 원장(`ingest_event_keys`)에 처음 들어온 것만 저장·집계합니다. 저장 뒤 응답만 유실돼 같은 배치를 다시 보내도 원가가 두 번 잡히지 않고, 재전송은 `duplicates`로 세어 200을 돌려줍니다(SDK가 버리지 않게). PostgreSQL은 `llm_calls`가 월 파티션이라 `UNIQUE(tenant_id, event_id)`를 걸 수 없어서, 파티션 없는 원장을 정본으로 둡니다.
+- **웹훅 워크스페이스 고정** — 쿠키가 없는 GitHub 웹훅은 데모 DB로 폴백하지 않고 워크스페이스 DB에 고정합니다. 워크스페이스가 아직 없으면 코멘트를 달기 전에 503으로 멈춰 데모 데이터 오염을 막습니다.
+- **CSRF 방어** — 쓰기 API는 `Origin`(없으면 `Referer`)이 같은 출처여야 하고, `Sec-Fetch-Site: cross-site`는 헤더가 없어도 막습니다. JSON 본문은 `application/json`만 받아 `text/plain` 단순 요청을 파싱 전에 415로 끊고, 업로드는 `multipart/form-data`만 받습니다. 수집 키·웹훅 서명을 쓰는 기계 연동은 출처 검사 대상이 아닙니다.
+- **호출 제한·신뢰 IP·단가 정밀도** — 키 조회로 DB를 두드리기 전에 IP 선행 제한(분당 600)을 걸고, 그다음 키별 제한(분당 300)을 겁니다. `x-forwarded-for`는 Vercel이거나 `MARGINPROOF_TRUST_PROXY=1`일 때만 믿어 헤더 위조로 제한을 우회하지 못하게 하고(직접 노출된 서버는 `local`로 묶음), 단가는 milli($0.001/M) 대신 micro($0.000001/M) 정수로 보관해 `$0.0375/M` 같은 값의 반올림 손실을 없앴습니다(기존 DB는 ×1000 백필).
 
 ## 지원 범위와 동작 방식
 
@@ -216,6 +223,7 @@ Marginproof는 단일 워크스페이스의 LLM 원가·마진 분석에 집중�
 - ✅ 내 데이터 모드 — 오늘 기준 기간, 서비스·예산·구독 매출 등록, 발급형 API 키, CSV 저장·되돌리기, 단가표 수정·재계산, 연동 확인 패널, trace_id 없는 데이터에 「호출 기준」 표시
 - ✅ 관리자 비밀번호 인증(`ADMIN_PASSWORD`) — 설정 변경·내 데이터 보호, 공개 데모 열람 유지
 - ✅ 공개 데모 배포(Vercel — https://marginproof.vercel.app) — 데모 저장은 방문자별 임시 복사본, 2시간 뒤 초기화
+- ✅ 수집·집행 경로 보호 4종 — `event_id` 멱등성, 웹훅 워크스페이스 고정, CSRF 출처·Content-Type 검사, 선행 호출 제한·신뢰 IP 범위·단가 `micro` 정밀도
 - ⏸ 영구 DB(Supabase 서울 — [가이드](docs/DEPLOY.md)), GitHub App 실제 연결([가이드](docs/PR-BOT.md))
 - 🔜 Shadow Eval 실행 워커(지금 품질 점수는 시드), 자동 강등 실제 집행 연동, 워크스페이스 여러 개
 
