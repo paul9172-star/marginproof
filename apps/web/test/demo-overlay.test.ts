@@ -124,6 +124,18 @@ describe('데모 오버레이 저장', () => {
     expect(isProtectedAdminApi('POST', '/api/v1/workspace/keys', undefined, true)).toBe(true);
   });
 
+  it('데모 쿠키 서명 키는 ADMIN_PASSWORD가 아니다(쿠키로 비밀번호를 추측할 수 없게)', async () => {
+    const { createHmac } = await import('node:crypto');
+    const token = issueDemoSessionId();
+    const dot = token.lastIndexOf('.');
+    const id = token.slice(0, dot);
+    const byPassword = createHmac('sha256', String(process.env.ADMIN_PASSWORD))
+      .update(`marginproof-demo-session:v1:${id}`)
+      .digest('base64url');
+    expect(process.env.ADMIN_PASSWORD).toBeTruthy();
+    expect(token.slice(dot + 1)).not.toBe(byPassword);
+  });
+
   it('서명이 틀린 쿠키는 새로 발급한다(프록시·저장 모두)', async () => {
     // 서명 없는 임의 id와, 발급받은 id의 서명을 바꾼 쿠키는 모두 무효다
     const valid = issueDemoSessionId();

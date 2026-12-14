@@ -222,10 +222,33 @@ export function clearLoginFailures(id: string) {
   failBuckets.delete(id);
 }
 
+// 지연만으로는 동시 요청을 막지 못한다(요청마다 따로 기다리므로 100개를 동시에 보내면
+// 5초에 100번 추측). 그래서 같은 클라이언트 키의 처리 중 시도를 몇 개로 묶는다.
+const slotG = globalThis as unknown as { __mpLoginSlots?: Map<string, number> };
+slotG.__mpLoginSlots ??= new Map();
+const loginSlots = slotG.__mpLoginSlots;
+export const LOGIN_MAX_IN_FLIGHT = 3;
+
+/** 로그인 처리 슬롯을 잡는다. 꽉 찼으면 null, 아니면 반납 함수 */
+export function acquireLoginSlot(id: string): (() => void) | null {
+  const n = loginSlots.get(id) ?? 0;
+  if (n >= LOGIN_MAX_IN_FLIGHT) return null;
+  loginSlots.set(id, n + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (loginSlots.get(id) ?? 1) - 1;
+    if (left > 0) loginSlots.set(id, left);
+    else loginSlots.delete(id);
+  };
+}
+
 /** 테스트용 */
 export function resetRateLimits() {
   buckets.clear();
   failBuckets.clear();
+  loginSlots.clear();
 }
 
 // ── 수집 API 키 → 어디에 저장할지 ─────────────────────────────────

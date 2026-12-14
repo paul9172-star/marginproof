@@ -8,7 +8,15 @@ import {
   sameOrigin,
   verifyAdminPassword,
 } from '@/lib/admin-auth';
-import { clearLoginFailures, clientIp, loginDelayMs, noteLoginFailure, readJson } from '@/lib/http';
+import {
+  acquireLoginSlot,
+  clearLoginFailures,
+  clientIp,
+  loginDelayMs,
+  noteLoginFailure,
+  rateLimit,
+  readJson,
+} from '@/lib/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,17 +44,34 @@ export async function POST(req: Request) {
   }
   const read = await readJson(req, 4_096);
   if (!read.ok) return read.res;
-  // 실패가 쌓인 클라이언트는 거절하지 않고 늦춘다 — clientIp가 모두 'local'로
-  // 묶이는 배포에서 공격자가 관리자까지 잠그는 일을 막기 위해서다.
   const ip = clientIp(req);
-  const delay = loginDelayMs(ip);
-  if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
-  const password = (read.value as { password?: unknown } | null)?.password;
-  if (!verifyAdminPassword(password)) {
-    noteLoginFailure(ip);
-    return NextResponse.json({ error: '비밀번호가 올바르지 않습니다' }, { status: 401, headers: noStore });
+  // IP를 알 수 있으면 IP당 분당 10회로 자른다(DB가 있으면 인스턴스 사이 공유) — 다른 IP의
+  // 공격이 관리자를 잠그지 못한다. IP를 모르면('local') 모두 한 묶음이라 횟수로 자르면
+  // 공격자가 관리자까지 잠그므로, 아래의 지연 + 동시 처리 제한만 쓴다.
+  if (ip !== 'local') {
+    const limited = await rateLimit('admin-login', ip, 10);
+    if (limited) return limited.res;
   }
-  clearLoginFailures(ip);
+  const release = acquireLoginSlot(ip);
+  if (!release) {
+    return NextResponse.json(
+      { error: '로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요' },
+      { status: 429, headers: { ...noStore, 'retry-after': '5' } },
+    );
+  }
+  try {
+    // 실패가 쌓인 클라이언트는 거절하지 않고 늦춘다(동시 처리는 위 슬롯으로 묶인다)
+    const delay = loginDelayMs(ip);
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    const password = (read.value as { password?: unknown } | null)?.password;
+    if (!verifyAdminPassword(password)) {
+      noteLoginFailure(ip);
+      return NextResponse.json({ error: '비밀번호가 올바르지 않습니다' }, { status: 401, headers: noStore });
+    }
+    clearLoginFailures(ip);
+  } finally {
+    release();
+  }
   const token = createAdminSessionToken();
   if (!token) {
     return NextResponse.json({ error: '세션을 만들 수 없습니다' }, { status: 500, headers: noStore });
