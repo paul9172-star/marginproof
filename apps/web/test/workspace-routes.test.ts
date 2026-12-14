@@ -27,6 +27,7 @@ const json = (path: string, body: unknown, method = 'POST', headers: Record<stri
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 const params = <T>(v: T) => ({ params: Promise.resolve(v) });
+const getReq = (path: string) => new Request(`${U}${path}`);
 const ref = (s: string) => createHmac('sha256', 'salt').update(s).digest('hex');
 const today = new Date().toISOString().slice(0, 10);
 
@@ -35,7 +36,7 @@ afterAll(() => setTestCookie(MODE_COOKIE, null));
 describe('워크스페이스 만들기·전환', () => {
   it('처음엔 없음 → 만들면 모드 쿠키가 workspace로', async () => {
     resetRateLimits();
-    expect((await (await wsGet()).json()).workspace).toBeNull();
+    expect((await (await wsGet(getReq('/workspace'))).json()).workspace).toBeNull();
     expect(
       (await addService(json('/workspace/services', { slug: 'a', name: 'a', primaryModel: 'gpt-4o' })))
         .status,
@@ -98,7 +99,7 @@ describe('서비스·키·수집', () => {
     expect(r.status).toBe(201);
     expect(r.headers.get('cache-control')).toBe('no-store');
     ({ id: keyId, key } = await r.json());
-    expect(JSON.stringify(await (await listKeys()).json())).not.toContain(key);
+    expect(JSON.stringify(await (await listKeys(getReq('/workspace/keys'))).json())).not.toContain(key);
     const ev = {
       trace_id: 'x1',
       service: 'bot',
@@ -184,7 +185,9 @@ describe('단가·CSV', () => {
     await resetPrice(new Request(`${U}/workspace/prices?model=gpt-4o-mini`, { method: 'DELETE' }));
     await recalc(new Request(`${U}/workspace/prices/recalc`, { method: 'POST' }));
     expect(
-      (await (await prices()).json()).prices.find((p: { model: string }) => p.model === 'gpt-4o-mini').source,
+      (await (await prices(getReq('/workspace/prices'))).json()).prices.find(
+        (p: { model: string }) => p.model === 'gpt-4o-mini',
+      ).source,
     ).toBe('default');
   });
 
@@ -199,7 +202,7 @@ describe('단가·CSV', () => {
     expect(r.status).toBe(201);
     expect(await r.json()).toMatchObject({ ok: true, tasks: 2, costMicros: 5_400 });
     expect((await usage(form())).status).toBe(400);
-    const list = (await (await imports()).json()).imports;
+    const list = (await (await imports(getReq('/workspace/imports'))).json()).imports;
     expect(list).toHaveLength(1);
     // trace_id 없는 CSV → 호출 1건 = 업무 1건으로 셌다는 표시가 기록·서비스·연동 확인에 남는다
     expect(list[0]).toMatchObject({ tasks: 2, calls: 2, perCallTasks: 2 });
@@ -209,7 +212,7 @@ describe('단가·CSV', () => {
       traces: 3,
       perCallTraces: 2,
     });
-    const h = (await (await health()).json()).health;
+    const h = (await (await health(getReq('/workspace/health'))).json()).health;
     expect(h.services.find((x: { slug: string }) => x.slug === 'bot')).toMatchObject({
       calls: 3,
       traces: 3,

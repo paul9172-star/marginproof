@@ -1,5 +1,6 @@
 import { createWorkspace, getWorkspace, setTenantBudget, updateWorkspace } from '@marginproof/db';
 import { NextResponse } from 'next/server';
+import { requireAdminSameOrigin } from '@/lib/admin-auth';
 import { MODE_COOKIE, workspaceDb } from '@/lib/data';
 import { T, writeBody, wsOrError } from './_util';
 
@@ -7,7 +8,9 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** GET /v1/workspace — 내 워크스페이스 정보(없으면 null) */
-export async function GET(): Promise<Response> {
+export async function GET(req: Request): Promise<Response> {
+  const denied = requireAdminSameOrigin(req);
+  if (denied) return denied;
   try {
     return NextResponse.json({ workspace: await getWorkspace(await workspaceDb(), T) });
   } catch (e) {
@@ -17,6 +20,8 @@ export async function GET(): Promise<Response> {
 
 /** POST /v1/workspace {name?, usdKrw?} — 「내 데이터로 시작」: 만들고 화면을 워크스페이스로 전환 */
 export async function POST(req: Request): Promise<Response> {
+  const denied = requireAdminSameOrigin(req);
+  if (denied) return denied;
   const w = await writeBody(req);
   if (!w.ok) return w.error;
   const b = (w.body ?? {}) as { name?: string; usdKrw?: number };
@@ -33,6 +38,8 @@ export async function POST(req: Request): Promise<Response> {
 
 /** PATCH /v1/workspace {name?, usdKrw?, month?, budgetKrw?} */
 export async function PATCH(req: Request): Promise<Response> {
+  const denied = requireAdminSameOrigin(req);
+  if (denied) return denied;
   const w = await writeBody(req);
   if (!w.ok) return w.error;
   const ws = await wsOrError();

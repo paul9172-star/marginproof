@@ -2,6 +2,7 @@ import { getTraceProfile, savePrCheck } from '@marginproof/db';
 import { analyzeDiff, parseConfig, profileFromConfig } from '@marginproof/pr-bot';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireAdminSameOrigin } from '@/lib/admin-auth';
 import { db } from '@/lib/data';
 import { clientIp, LIMITS, rateLimit, readJson } from '@/lib/http';
 
@@ -30,6 +31,11 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(read.value);
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues }, { status: 400 });
   const b = parsed.data;
+  // 분석 자체는 공개 데모 기능이지만, 결과를 저장하는 요청은 관리자만 한다.
+  if (b.save) {
+    const denied = requireAdminSameOrigin(req);
+    if (denied) return denied;
+  }
   const d = await db();
   const config = parseConfig(b.config ?? `service: ${b.service}\n`);
   config.service = b.service;

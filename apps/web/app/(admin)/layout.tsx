@@ -1,6 +1,8 @@
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { Sidebar } from '@/components/Sidebar';
 import { WorkspaceOnboarding } from '@/components/WorkspaceOnboarding';
+import { ADMIN_COOKIE, adminAuthConfigured, verifyAdminSessionToken } from '@/lib/admin-auth';
 import { shell } from '@/lib/data';
 
 const ymd = (d: string) =>
@@ -17,9 +19,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           ? `${s.month.replace('-', '년 ')}월 · 오늘 ${s.today?.slice(5).replace('-', '/')}`
           : `${s.month.replace('-', '년 ')}월(지난달 확정)`;
   const empty = s.mode === 'workspace' && s.workspace && s.workspace.calls === 0;
+  const authConfigured = adminAuthConfigured();
+  const authenticated =
+    !authConfigured || verifyAdminSessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
   return (
     <div className="flex min-h-screen bg-white">
-      <Sidebar info={{ mode: s.mode, company: s.company, caption }} />
+      <Sidebar info={{ mode: s.mode, company: s.company, caption, authConfigured, authenticated }} />
       <main className="min-w-0 flex-1">
         {s.mode === 'workspace' && !s.workspace ? (
           <WorkspaceOnboarding unavailable={s.unavailable} />

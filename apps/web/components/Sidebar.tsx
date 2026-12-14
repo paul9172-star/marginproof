@@ -11,6 +11,8 @@ import {
   FlaskConical,
   Layers,
   LayoutGrid,
+  LogIn,
+  LogOut,
   Menu,
   Settings,
   ShieldCheck,
@@ -38,6 +40,8 @@ export interface SidebarInfo {
   company: string;
   /** 사이드바 아래 카드 둘째 줄 */
   caption: string;
+  authConfigured?: boolean;
+  authenticated?: boolean;
 }
 
 /**
@@ -51,11 +55,27 @@ export function Sidebar({ info }: { info: SidebarInfo }) {
   const switchTo = (mode: 'demo' | 'workspace') => {
     if (mode === info.mode) return;
     start(async () => {
-      await fetch('/api/v1/workspace/mode', {
+      const r = await fetch('/api/v1/workspace/mode', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ mode }),
       });
+      if (r.status === 401) {
+        router.push(`/login?next=${encodeURIComponent(path || '/overview')}`);
+        return;
+      }
+      router.refresh();
+    });
+  };
+  const logout = () => {
+    start(async () => {
+      await fetch('/api/v1/admin/session', { method: 'DELETE' });
+      await fetch('/api/v1/workspace/mode', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'demo' }),
+      });
+      router.push('/overview');
       router.refresh();
     });
   };
@@ -199,6 +219,28 @@ export function Sidebar({ info }: { info: SidebarInfo }) {
             </div>
             {info.caption}
           </div>
+          {info.authConfigured &&
+            (info.authenticated ? (
+              <button
+                type="button"
+                onClick={logout}
+                disabled={pending}
+                title="관리자 로그아웃"
+                className="mb-1 flex h-9 w-full items-center justify-center gap-2 rounded-lg text-[13px] text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <LogOut className="size-4 shrink-0" aria-hidden />
+                <span className={wideInline}>관리자 로그아웃</span>
+              </button>
+            ) : (
+              <Link
+                href={`/login?next=${encodeURIComponent(path || '/overview')}`}
+                title="관리자 로그인"
+                className="mb-1 flex h-9 w-full items-center justify-center gap-2 rounded-lg text-[13px] text-slate-600 hover:bg-slate-100"
+              >
+                <LogIn className="size-4 shrink-0" aria-hidden />
+                <span className={wideInline}>관리자 로그인</span>
+              </Link>
+            ))}
           <button
             type="button"
             onClick={toggle}
@@ -319,6 +361,29 @@ export function Sidebar({ info }: { info: SidebarInfo }) {
           })}
         </nav>
         <div className="shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {info.authConfigured &&
+            (info.authenticated ? (
+              <button
+                type="button"
+                onClick={logout}
+                disabled={pending}
+                tabIndex={drawer ? undefined : -1}
+                className="mb-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-[14px] text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <LogOut className="size-5" aria-hidden />
+                관리자 로그아웃
+              </button>
+            ) : (
+              <Link
+                href={`/login?next=${encodeURIComponent(path || '/overview')}`}
+                tabIndex={drawer ? undefined : -1}
+                onClick={() => setDrawer(false)}
+                className="mb-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-[14px] text-slate-600 hover:bg-slate-100"
+              >
+                <LogIn className="size-5" aria-hidden />
+                관리자 로그인
+              </Link>
+            ))}
           <div className="rounded-lg border border-line bg-white px-3 py-2.5 text-[11px] leading-relaxed text-muted">
             <div className="truncate font-semibold text-ink">
               {info.mode === 'demo' ? `데모 · ${info.company}(가상)` : info.company}

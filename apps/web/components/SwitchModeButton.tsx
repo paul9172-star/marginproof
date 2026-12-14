@@ -1,11 +1,12 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
 /** 데모 ↔ 내 데이터 전환 버튼(사이드바 밖에서 쓸 때) */
 export function SwitchModeButton({ to, children }: { to: 'demo' | 'workspace'; children: React.ReactNode }) {
   const router = useRouter();
+  const path = usePathname();
   const [pending, start] = useTransition();
   return (
     <button
@@ -13,11 +14,15 @@ export function SwitchModeButton({ to, children }: { to: 'demo' | 'workspace'; c
       disabled={pending}
       onClick={() =>
         start(async () => {
-          await fetch('/api/v1/workspace/mode', {
+          const r = await fetch('/api/v1/workspace/mode', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ mode: to }),
           });
+          if (r.status === 401) {
+            router.push(`/login?next=${encodeURIComponent(path || '/overview')}`);
+            return;
+          }
           router.refresh();
         })
       }

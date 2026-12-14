@@ -1,5 +1,6 @@
 import { deleteImport } from '@marginproof/db';
 import { NextResponse } from 'next/server';
+import { requireAdminSameOrigin } from '@/lib/admin-auth';
 import { clientIp, LIMITS, rateLimit } from '@/lib/http';
 import { T, wsOrError } from '../../_util';
 
@@ -10,6 +11,8 @@ export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
+  const denied = requireAdminSameOrigin(req);
+  if (denied) return denied;
   const limited = rateLimit('workspace', clientIp(req), LIMITS.write.perMinute * 2);
   if (limited) return limited.res;
   const ws = await wsOrError();
