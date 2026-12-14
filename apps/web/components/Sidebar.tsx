@@ -11,14 +11,16 @@ import {
   FlaskConical,
   Layers,
   LayoutGrid,
+  Menu,
   Settings,
   ShieldCheck,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 
 const MENU: { href: string; label: string; icon: typeof LayoutGrid; tag?: string }[] = [
   { href: '/overview', label: '전사 종합', icon: LayoutGrid },
@@ -62,6 +64,50 @@ export function Sidebar({ info }: { info: SidebarInfo }) {
   const wide = collapsed === null ? 'hidden lg:block' : collapsed ? 'hidden' : 'block';
   const wideInline = collapsed === null ? 'hidden lg:inline' : collapsed ? 'hidden' : 'inline';
   const toggle = () => setCollapsed((v) => !(v ?? !window.matchMedia('(min-width: 1024px)').matches));
+  const [drawer, setDrawer] = useState(false);
+  // 페이지 이동하면 드로어 닫기
+  const [drawerPath, setDrawerPath] = useState(path);
+  if (drawerPath !== path) {
+    setDrawerPath(path);
+    setDrawer(false);
+  }
+  // 열려 있을 때 배경 스크롤 잠금 + Esc 닫기
+  useEffect(() => {
+    if (!drawer) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDrawer(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawer]);
+  // 왼쪽 가장자리에서 오른쪽으로 스와이프하면 열기 (모바일만, 차트·스크롤과 겹치지 않게 가장자리 20px에서 시작할 때만)
+  useEffect(() => {
+    let startX: number | null = null;
+    let startY = 0;
+    const onStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      startX = t && t.clientX <= 20 && window.matchMedia('(max-width: 767px)').matches ? t.clientX : null;
+      startY = t?.clientY ?? 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (startX === null) return;
+      const t = e.touches[0];
+      if (!t) return;
+      if (t.clientX - startX > 56 && Math.abs(t.clientY - startY) < 48) {
+        setDrawer(true);
+        startX = null;
+      }
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchmove', onMove);
+    };
+  }, []);
   return (
     <>
       <aside
@@ -173,39 +219,114 @@ export function Sidebar({ info }: { info: SidebarInfo }) {
         </div>
       </aside>
 
-      {/* 모바일 하단 내비게이션 */}
-      <nav
-        aria-label="주 메뉴"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-stretch gap-0.5 overflow-x-auto border-t border-line bg-white/95 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
+      {/* 모바일: 상단 바 왼쪽 햄버거 + 왼쪽 드로어 */}
+      <button
+        type="button"
+        onClick={() => setDrawer(true)}
+        aria-label="메뉴 열기"
+        aria-expanded={drawer}
+        className="fixed top-0 left-0 z-30 flex h-16 w-14 items-center justify-center text-ink md:hidden"
       >
-        {MENU.map((m) => {
-          const active = path === m.href || path.startsWith(`${m.href}/`);
-          const Icon = m.icon;
-          return (
-            <Link
-              key={m.href}
-              href={m.href}
-              aria-current={active ? 'page' : undefined}
-              className={cx(
-                'flex min-h-11 min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[10px] leading-tight whitespace-nowrap',
-                active ? 'bg-slate-200/70 font-semibold text-ink' : 'text-slate-600',
-              )}
-            >
-              <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-              {m.label.replace(' 관리', '').replace(' 원가', '')}
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => switchTo(info.mode === 'demo' ? 'workspace' : 'demo')}
-          disabled={pending}
-          className="flex min-h-11 min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[10px] leading-tight whitespace-nowrap text-slate-600 disabled:opacity-60"
-        >
-          {info.mode === 'demo' ? <FlaskConical className="size-5" /> : <Database className="size-5" />}
-          {info.mode === 'demo' ? '내 데이터' : '데모'}
-        </button>
-      </nav>
+        <Menu className="size-6" strokeWidth={1.75} aria-hidden />
+      </button>
+      <div
+        aria-hidden={!drawer}
+        onClick={() => setDrawer(false)}
+        className={cx(
+          'fixed inset-0 z-40 bg-slate-900/40 transition-opacity duration-200 md:hidden',
+          drawer ? 'opacity-100' : 'pointer-events-none opacity-0',
+        )}
+      />
+      <aside
+        aria-label="주 메뉴"
+        aria-hidden={!drawer}
+        className={cx(
+          'fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-line bg-white shadow-xl transition-transform duration-200 ease-out md:hidden',
+          drawer ? 'translate-x-0' : '-translate-x-full',
+        )}
+      >
+        <div className="flex h-16 shrink-0 items-center justify-between pr-2 pl-5">
+          <Link
+            href="/overview"
+            onClick={() => setDrawer(false)}
+            className="flex items-center gap-2.5"
+            tabIndex={drawer ? undefined : -1}
+          >
+            <ChartNoAxesColumn className="size-5 shrink-0 text-ink" strokeWidth={2} aria-hidden />
+            <span className="text-[17px] font-bold tracking-tight text-ink">Marginproof</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setDrawer(false)}
+            aria-label="메뉴 닫기"
+            tabIndex={drawer ? undefined : -1}
+            className="flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        <div className="px-3">
+          <fieldset className="m-0 min-w-0 border-0 p-0" aria-label="볼 데이터">
+            <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-line bg-white p-0.5">
+              {(
+                [
+                  ['demo', '데모', FlaskConical],
+                  ['workspace', '내 데이터', Database],
+                ] as const
+              ).map(([m, label, Icon]) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={info.mode === m}
+                  disabled={pending}
+                  tabIndex={drawer ? undefined : -1}
+                  onClick={() => switchTo(m)}
+                  className={cx(
+                    'inline-flex h-10 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors disabled:opacity-60',
+                    info.mode === m ? 'bg-ink font-semibold text-white' : 'text-slate-600 hover:bg-slate-100',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+        <nav className="mt-3 flex flex-1 flex-col gap-1 overflow-y-auto px-3" aria-label="주 메뉴">
+          {MENU.map((m) => {
+            const active = path === m.href || path.startsWith(`${m.href}/`);
+            const Icon = m.icon;
+            return (
+              <Link
+                key={m.href}
+                href={m.href}
+                aria-current={active ? 'page' : undefined}
+                tabIndex={drawer ? undefined : -1}
+                onClick={() => setDrawer(false)}
+                className={cx(
+                  'flex min-h-12 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors',
+                  active
+                    ? 'bg-slate-200/70 font-semibold text-ink'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-ink',
+                )}
+              >
+                <Icon className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+                <span className="truncate">{m.label}</span>
+                {m.tag && <span className="ml-auto text-[10px] font-medium text-slate-500">{m.tag}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="rounded-lg border border-line bg-white px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+            <div className="truncate font-semibold text-ink">
+              {info.mode === 'demo' ? `데모 · ${info.company}(가상)` : info.company}
+            </div>
+            {info.caption}
+          </div>
+        </div>
+      </aside>
     </>
   );
 }

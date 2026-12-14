@@ -20,13 +20,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="flex min-h-screen bg-white">
       <Sidebar info={{ mode: s.mode, company: s.company, caption }} />
-      <main className="min-w-0 flex-1 pb-20 md:pb-0">
+      <main className="min-w-0 flex-1">
         {s.mode === 'workspace' && !s.workspace ? (
           <WorkspaceOnboarding unavailable={s.unavailable} />
         ) : (
           <>
             {empty && (
-              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-8 text-[13px] text-amber-900">
+              <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 max-md:pl-14 sm:px-8 text-[13px] text-amber-900">
                 아직 사용량 데이터가 없습니다.{' '}
                 <Link href="/settings" className="font-semibold underline underline-offset-2">
                   설정
